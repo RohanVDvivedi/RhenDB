@@ -78,6 +78,23 @@ static void* next_tuple(operator* o, int* error_code)
 		// if the collection to be looked up is empty, then collect some pointers to be looked up
 		if(is_empty_pending_lookups(&(this_state->to_be_looked_up)))
 		{
+			// reset the state
+			{
+				this_state->curr_partition_index = 0;
+
+				if(!is_persistent_page_NULL(&(this_state->curr_page), engine->pam_p))
+				{
+					int abort_error = 0;
+					release_lock_on_persistent_page(engine->pam_p, NULL, &(this_state->curr_page), NONE_OPTION, &abort_error);
+					if(abort_error)
+					{
+						o->destroy_state(o);
+						(*error_code) = SCAN_READ_MINI_TX_ABORTED;
+						return NULL;
+					}
+				}
+			}
+
 			// collect pending_lookups
 			while(this_state->input_operator != NULL && get_element_count_pending_lookups(&(this_state->to_be_looked_up)) < o->desc->params.pointer_lookup.lookup_batch_size)
 			{
@@ -219,16 +236,18 @@ static void* next_tuple(operator* o, int* error_code)
 
 		// reset the state
 		{
-			int abort_error = 0;
-
 			this_state->curr_partition_index = 0;
 
-			release_lock_on_persistent_page(engine->pam_p, NULL, &(this_state->curr_page), NONE_OPTION, &abort_error);
-			if(abort_error)
+			if(!is_persistent_page_NULL(&(this_state->curr_page), engine->pam_p))
 			{
-				o->destroy_state(o);
-				(*error_code) = SCAN_READ_MINI_TX_ABORTED;
-				return NULL;
+				int abort_error = 0;
+				release_lock_on_persistent_page(engine->pam_p, NULL, &(this_state->curr_page), NONE_OPTION, &abort_error);
+				if(abort_error)
+				{
+					o->destroy_state(o);
+					(*error_code) = SCAN_READ_MINI_TX_ABORTED;
+					return NULL;
+				}
 			}
 		}
 	}
