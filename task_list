@@ -5,8 +5,11 @@ PICKED TASKS
  * generate fetched_index that points to the fetched_table, has all root_page_ids, and bplus_tree_tuple_defs that can be used with any partition's index fragment
 
  * dml_insert_index to take in FULL output of dml_insert and filter and project to get the tuple to be inserted
- * always insert text, blob and numeric by prefixing the bytes
- * filter on predicate expression and project using derived expression into tuple layout, next_tuple one by one and insert into b+tree index
+ * run a small query plan for this
+ * we might need a mechanism to stack the current temp_ext_store and instead use a temporary one that can be discarded immediately
+ * for text, blob and numeric, we materialize it all and try to fit them in string, binary and number and make sure the index tuple fits, if it does not fit we abort
+ * max index tuple size should also not cross 0.47 of the page size, and if the tuple insert fails then also we return the same tuple index keys too large error
+ * unlike the dml_insert, there will be no output_flags or additional_flags or ots_p to write data into, we only return the error if once occurs and the number of index entries inserted
 
  * index lookup operator
    * int is_start_inclusive, datum* start, int is_last_inclusive, datum* last, key_element_count
