@@ -85,7 +85,7 @@ static void* next_tuple(operator* o, int* error_code)
 		int abort_error = 0;
 
 		// every partition scanned => done
-		if(!has_current_partition_index(0))
+		if(!has_current_partition_index(o))
 		{
 			o->destroy_state(o);
 			return NULL;

@@ -193,7 +193,7 @@ int main()
 	{
 		query_plan_desc* qpd = get_new_query_plan_descriptor(&tx, NULL);
 
-		insert_scan_operator_descriptor(qpd, ftbl, HEAP_TUPLE_ONLY_IN_OUTPUT, MVCC_CHECKS_ENABLED);
+		insert_scan_operator_descriptor(qpd, ftbl, NULL, 0, HEAP_TUPLE_ONLY_IN_OUTPUT, MVCC_CHECKS_ENABLED);
 
 		query_plan* qp = get_new_query_plan(qpd);
 
@@ -255,7 +255,7 @@ int main()
 		compare_direction CMP_DIR[1] = {ASC};
 
 		{
-			operator_desc* scanner = insert_scan_operator_descriptor(qpd, ftbl, HEAP_TUPLE_ONLY_IN_OUTPUT, MVCC_CHECKS_ENABLED);
+			operator_desc* scanner = insert_scan_operator_descriptor(qpd, ftbl, NULL, 0, HEAP_TUPLE_ONLY_IN_OUTPUT, MVCC_CHECKS_ENABLED);
 
 			operator_desc* cdata = insert_constant_dataset_operator_descriptor(qpd, its_p, &record_def);
 
