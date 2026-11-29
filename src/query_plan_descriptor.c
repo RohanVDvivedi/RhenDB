@@ -209,6 +209,17 @@ static void free_string_array(char** arr, uint64_t count)
 	free(arr);
 }
 
+static uint64_t* deep_clone_uint64_array(const uint64_t* src, uint64_t count)
+{
+	if(src == NULL || count == 0)
+		return NULL;
+
+	uint64_t* cloned = malloc(sizeof(uint64_t) * count);
+	for(uint64_t i = 0; i < count; i++)
+		cloned[i] = src[i];
+	return cloned;
+}
+
 // ---------------------------------------------------------------------------------------------------
 // leaves
 // ---------------------------------------------------------------------------------------------------
@@ -273,7 +284,7 @@ operator_desc* insert_stream_input_operator_descriptor(query_plan_desc* qpd, str
 	return d;
 }
 
-operator_desc* insert_scan_operator_descriptor(query_plan_desc* qpd, const fetched_table* ftabl, int output_flags, int additional_flags)
+operator_desc* insert_scan_operator_descriptor(query_plan_desc* qpd, const fetched_table* ftabl, uint64_t* partition_indices, uint64_t partition_indices_count, int output_flags, int additional_flags)
 {
 	if(ftabl == NULL)
 	{
@@ -296,7 +307,7 @@ operator_desc* insert_scan_operator_descriptor(query_plan_desc* qpd, const fetch
 	operator_resource_counter result = {.buffer_counter = 2, .thread_counter = 1};
 
 	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_SCAN);
-	d->params.scan = (scan_operator_params){ftabl, output_flags, additional_flags};
+	d->params.scan = (scan_operator_params){ftabl, deep_clone_uint64_array(partition_indices, partition_indices_count), partition_indices_count, output_flags, additional_flags};
 	d->output_tuple_def = get_scan_dml_output_tuple_def(qpd->curr_tx->rdb, ftabl, output_flags);
 	d->resource_counter = result;
 
@@ -1829,6 +1840,12 @@ void destroy_query_plan_descriptor(query_plan_desc* qpd)
 		{
 			free(d->params.row_rename.output_name);
 			free_string_array(d->params.row_rename.column_names, d->params.row_rename.columns_count);
+		}
+
+		if(d->type == OP_SCAN)
+		{
+			if(d->params.scan.partition_indices != NULL)
+				free(d->params.scan.partition_indices);
 		}
 
 		// delete the expression evaluation context template, if this operator built one
