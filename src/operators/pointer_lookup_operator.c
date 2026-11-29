@@ -50,6 +50,10 @@ struct op_state
 {
 	tuple_def mvcc_def;
 
+	operator* input_operator;
+
+	const tuple_def* input_tuple_def;
+
 	// the buffer of the tuples that are yet to be looked up, it never grows beyond lookup_batch_size elements
 	pending_lookups to_be_looked_up;
 
@@ -67,7 +71,7 @@ static void* next_tuple(operator* o, int* error_code)
 
 	transaction* tx = o->self_query_plan->desc->curr_tx;
 	rage_engine* engine = &(tx->rdb->persistent_acid_rage_engine);
-	const fetched_table* ftabl = o->desc->params.scan.ftabl;
+	const fetched_table* ftabl = o->desc->params.pointer_lookup.ftabl;
 
 	while(1)
 	{
@@ -75,6 +79,51 @@ static void* next_tuple(operator* o, int* error_code)
 		if(is_empty_pending_lookups(&(this_state->to_be_looked_up)))
 		{
 			// collect pending_lookups
+			while(this_state->input_operator != NULL && get_element_count_pending_lookups(&(this_state->to_be_looked_up)) < o->desc->params.pointer_lookup.lookup_batch_size)
+			{
+				void* tuple = this_state->input_operator->next_tuple(this_state->input_operator, error_code);
+				if(tuple == NULL)
+				{
+					if(*error_code)
+					{
+						o->destroy_state(o);
+						return NULL;
+					}
+					this_state->input_operator->destroy_state(this_state->input_operator);
+					this_state->input_operator = NULL;
+					break;
+				}
+
+				// create pending lookup
+				// fetch the partition_id and the tuple_pointer of the tuple that is to be looked up
+				// if any of the pending_lookup attribute is missing, skip this tuple
+				pending_lookup pl;
+				{
+					const data_type_info* dti_temp;
+
+					datum partition_id_datum;
+					if(!get_value_from_element_from_tuple(&partition_id_datum, &dti_temp, this_state->input_tuple_def, (*(o->desc->params.pointer_lookup.partition_id_from_source_positional_accessor)), tuple) || is_datum_NULL(&partition_id_datum))
+					{
+						free(tuple);
+						continue;
+					}
+
+					datum tuple_pointer_datum;
+					if(!get_value_from_element_from_tuple(&tuple_pointer_datum, &dti_temp, this_state->input_tuple_def, (*(o->desc->params.pointer_lookup.tuple_pointer_from_source_positional_accessor)), tuple) || is_datum_NULL(&tuple_pointer_datum))
+					{
+						free(tuple);
+						continue;
+					}
+
+					pl = (pending_lookup){.partition_id = partition_id_datum.uint_value, .tptr = get_tuple_pointer(tuple_pointer_datum.tuple_value, &(engine->pam_p->pas))};
+				}
+
+				// insert pl into the to_be_looked_up, we sized it right so the push must succeed
+				if(!push_back_to_pending_lookups(&(this_state->to_be_looked_up), &pl))
+					exit(-1);
+
+				free(tuple);
+			}
 
 			// if it is still empty, we are done here
 			if(is_empty_pending_lookups(&(this_state->to_be_looked_up)))
@@ -193,6 +242,12 @@ static void destroy_state(operator* o)
 	{
 		op_state* this_state = o->state;
 
+		if(this_state->input_operator != NULL)
+		{
+			this_state->input_operator->destroy_state(this_state->input_operator);
+			this_state->input_operator = NULL;
+		}
+
 		rage_engine* engine = &(o->self_query_plan->desc->curr_tx->rdb->persistent_acid_rage_engine);
 		int abort_error = 0;
 
@@ -215,6 +270,10 @@ void open_pointer_lookup_operator(operator* o)
 	rage_engine* engine = &(o->self_query_plan->desc->curr_tx->rdb->persistent_acid_rage_engine);
 
 	initialize_tuple_def(&(this_state->mvcc_def), o->self_query_plan->desc->curr_tx->rdb->mvcc_hdr_type_info);
+
+	this_state->input_operator = (operator*) get_from_front_of_arraylist(&(o->self_query_plan->operators), o->desc->params.pointer_lookup.input_operator_index);
+
+	this_state->input_tuple_def = this_state->input_operator->desc->output_tuple_def;
 
 	if(!initialize_pending_lookups(&(this_state->to_be_looked_up), o->desc->params.pointer_lookup.lookup_batch_size))
 		exit(-1);
