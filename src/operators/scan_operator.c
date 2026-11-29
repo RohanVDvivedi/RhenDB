@@ -14,8 +14,9 @@
 typedef struct op_state op_state;
 struct op_state
 {
-	// index of the partition being scanned; starts at 0 and is incremented as each partition is exhausted
-	uint64_t partition_index;
+	// possibly index of the partition being scanned; starts at 0 and is incremented as each partition is exhausted
+	// of the index in the o->desc->params.scan.partition_indices
+	uint64_t partition_index_holder;
 
 	// NULL => the current partition is not open yet; opening it creates this iterator (at the first heap page)
 	// and (re)builds httd, mvcc_def and partition_tuple_def for partition_index
@@ -34,11 +35,38 @@ struct op_state
 	uint32_t tuple_count;
 };
 
-static void* build_output_tuple(operator* o, rage_engine* engine, tuple_pointer tptr, const void* heap_record)
+static int has_current_partition_index(operator* o)
 {
 	op_state* this_state = o->state;
 
-	return project_to_scan_dml_output_tuple_def(o->self_query_plan->desc->curr_tx->rdb, o->desc->output_tuple_def, o->desc->params.scan.ftabl, this_state->partition_index, tptr, heap_record, o->desc->params.scan.output_flags);
+	const fetched_table* ftabl = o->desc->params.scan.ftabl;
+
+	if(o->desc->params.scan.partition_indices == NULL || o->desc->params.scan.partition_indices_count == 0)
+		return this_state->partition_index_holder < ftabl->partitions_count;
+	else
+		return this_state->partition_index_holder < o->desc->params.scan.partition_indices_count;
+}
+
+static uint64_t get_current_partition_index(operator* o)
+{
+	op_state* this_state = o->state;
+
+	if(o->desc->params.scan.partition_indices == NULL || o->desc->params.scan.partition_indices_count == 0)
+		return this_state->partition_index_holder;
+	else
+		return o->desc->params.scan.partition_indices[this_state->partition_index_holder];
+}
+
+static void go_next_partition_index(operator* o)
+{
+	op_state* this_state = o->state;
+
+	this_state->partition_index_holder++;
+}
+
+static void* build_output_tuple(operator* o, rage_engine* engine, tuple_pointer tptr, const void* heap_record)
+{
+	return project_to_scan_dml_output_tuple_def(o->self_query_plan->desc->curr_tx->rdb, o->desc->output_tuple_def, o->desc->params.scan.ftabl, get_current_partition_index(o), tptr, heap_record, o->desc->params.scan.output_flags);
 }
 
 static void* next_tuple(operator* o, int* error_code)
@@ -57,7 +85,7 @@ static void* next_tuple(operator* o, int* error_code)
 		int abort_error = 0;
 
 		// every partition scanned => done
-		if(this_state->partition_index >= ftabl->partitions_count)
+		if(!has_current_partition_index(0))
 		{
 			o->destroy_state(o);
 			return NULL;
@@ -66,11 +94,11 @@ static void* next_tuple(operator* o, int* error_code)
 		// hti_p == NULL => open the current partition: (re)build its defs and create the iterator at its first page
 		if(this_state->hti_p == NULL)
 		{
-			this_state->partition_tuple_def = &(ftabl->table_partition_tuple_defs[this_state->partition_index]);
+			this_state->partition_tuple_def = &(ftabl->table_partition_tuple_defs[get_current_partition_index(o)]);
 			initialize_tuple_def(&(this_state->mvcc_def), (data_type_info*)(this_state->partition_tuple_def->type_info->containees[0].al.type_info));
 			init_heap_table_tuple_definitions(&(this_state->httd), &(engine->pam_p->pas), this_state->partition_tuple_def);
 
-			this_state->hti_p = get_new_heap_table_iterator(ftabl->table_partitions_info[this_state->partition_index].heap_root_page_id, 0, 0, &(this_state->httd), engine->pam_p, NULL, &abort_error);
+			this_state->hti_p = get_new_heap_table_iterator(ftabl->table_partitions_info[get_current_partition_index(o)].heap_root_page_id, 0, 0, &(this_state->httd), engine->pam_p, NULL, &abort_error);
 			if(abort_error)
 			{
 				deinit_heap_table_tuple_definitions(&(this_state->httd));
@@ -101,7 +129,7 @@ static void* next_tuple(operator* o, int* error_code)
 				delete_heap_table_iterator(this_state->hti_p, NULL, &abort_error);
 				this_state->hti_p = NULL;
 				deinit_heap_table_tuple_definitions(&(this_state->httd));
-				this_state->partition_index++;
+				go_next_partition_index(o);
 				continue;
 			}
 
@@ -196,7 +224,7 @@ void open_scan_operator(operator* o)
 
 	rage_engine* engine = &(o->self_query_plan->desc->curr_tx->rdb->persistent_acid_rage_engine);
 
-	this_state->partition_index = 0; // scan partitions from the first, incrementing as each is exhausted
+	this_state->partition_index_holder = 0; // scan partitions from the first in the desired list, incrementing as each is exhausted
 
 	this_state->hti_p = NULL; // the current partition is opened lazily on the first next_tuple()
 
