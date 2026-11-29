@@ -1,8 +1,5 @@
 PICKED TASKS
 
- * scan operator to take input array of partitions_indices to scan, if NULL scan all of them
- * pass an additional_flags to skip MVCC_VISIBILITY
-
  * pointer lookup operator on ftable, to take in partition_id and tuple pointer and batch it and look it up and return a tuple
  * same output_flags and additional_flags to be supported
 
