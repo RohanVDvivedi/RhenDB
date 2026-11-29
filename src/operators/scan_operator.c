@@ -119,19 +119,22 @@ static void* next_tuple(operator* o, int* error_code)
 				continue;
 			}
 
-			// MVCC check
-			const data_type_info* dti_temp;
-			datum mvcc_hdr_datum;
-			get_value_from_element_from_tuple(&mvcc_hdr_datum, &dti_temp, this_state->partition_tuple_def, STATIC_POSITION(0), heap_record);
-
-			mvcc_header mvcchdr;
-			read_mvcc_header(&mvcchdr, mvcc_hdr_datum.tuple_value, &(this_state->mvcc_def));
-
-			int were_hints_updated = 0;
-			if(!is_tuple_visible_to_mvcc_snapshot(tx->snapshot, &mvcchdr, &(tx->rdb->tsg), &were_hints_updated))
+			// MVCC check, if not visible continue
+			if(IS_MVCC_CHECKS_ENABLED(o->desc->params.scan.additional_flags))
 			{
-				this_state->tuple_index++;
-				continue;
+				const data_type_info* dti_temp;
+				datum mvcc_hdr_datum;
+				get_value_from_element_from_tuple(&mvcc_hdr_datum, &dti_temp, this_state->partition_tuple_def, STATIC_POSITION(0), heap_record);
+
+				mvcc_header mvcchdr;
+				read_mvcc_header(&mvcchdr, mvcc_hdr_datum.tuple_value, &(this_state->mvcc_def));
+
+				int were_hints_updated = 0;
+				if(!is_tuple_visible_to_mvcc_snapshot(tx->snapshot, &mvcchdr, &(tx->rdb->tsg), &were_hints_updated))
+				{
+					this_state->tuple_index++;
+					continue;
+				}
 			}
 
 			tuple_pointer tptr = (tuple_pointer){.page_id = this_state->ppage.page_id, .tuple_index = this_state->tuple_index};

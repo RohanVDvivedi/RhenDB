@@ -93,12 +93,13 @@ struct transaction
 	pthread_cond_t wait_on_lock_table_for_lock;
 };
 
-// additional_flags for the insertion operator and scan operator, they toggle the additional book keeping
-// that the operator is expected to perform, over and above the insert itself
+// additional_flags for the scan and dml operations
+#define MVCC_CHECKS_ENABLED         1 // for reads turns on mvcc visibility checks
 #define SAVEPOINT_LOGGING_ENABLED   2
 // used when there is a savepoint defined prior to this call
 // when passed every insertion and deletion is logged in the savepoint_log as (takble_id, partition_id, tuple_pointer), so that it can be rolled back, by null-ing the xmin or xmax
 
+#define IS_MVCC_CHECKS_ENABLED(flags)        ((flags) & MVCC_CHECKS_ENABLED)
 #define IS_SAVEPOINT_LOGGING_ENABLED(flags)  ((flags) & SAVEPOINT_LOGGING_ENABLED)
 
 void initialize_transaction(transaction* tx, rhendb* rdb);
