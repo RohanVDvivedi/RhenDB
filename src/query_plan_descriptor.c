@@ -1602,7 +1602,7 @@ operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, o
 // table write / lookup ops : output schema is the same flag-based context tuple as the scan operator
 // ---------------------------------------------------------------------------------------------------
 
-operator_desc* insert_pointer_lookup_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* partition_id_from_source_positional_accessor, const positional_accessor* tuple_pointer_from_source_positional_accessor, const fetched_table* ftabl, uint64_t lookup_batch_size, int output_flags, int additional_flags)
+operator_desc* insert_pointer_lookup_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const fetched_table* ftabl, const positional_accessor* partition_id_from_source_positional_accessor, const positional_accessor* tuple_pointer_from_source_positional_accessor, uint64_t lookup_batch_size, int output_flags, int additional_flags)
 {
 	if(input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, input_operator_desc))
 	{
@@ -1649,7 +1649,7 @@ operator_desc* insert_pointer_lookup_operator_descriptor(query_plan_desc* qpd, o
 	operator_resource_counter result = {.buffer_counter = 1, .job_counter = 1, .thread_counter = 1}; // read lock a page, read tuples and exit, so 1 buffer atmost
 
 	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_POINTER_LOOKUP);
-	d->params.pointer_lookup = (pointer_lookup_operator_params){input_operator_desc->index, deep_clone_positional_accessors(partition_id_from_source_positional_accessor, 1), deep_clone_positional_accessors(tuple_pointer_from_source_positional_accessor, 1), ftabl, lookup_batch_size, output_flags, additional_flags};
+	d->params.pointer_lookup = (pointer_lookup_operator_params){input_operator_desc->index, ftabl, deep_clone_positional_accessors(partition_id_from_source_positional_accessor, 1), deep_clone_positional_accessors(tuple_pointer_from_source_positional_accessor, 1), lookup_batch_size, output_flags, additional_flags};
 	d->output_tuple_def = get_scan_dml_output_tuple_def(qpd->curr_tx->rdb, ftabl, output_flags);
 	d->resource_counter = result;
 
