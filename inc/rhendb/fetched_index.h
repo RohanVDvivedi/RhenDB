@@ -30,10 +30,11 @@ struct fetched_index
 
 	// to be freed if alloctaed by the fetched_index
 	uint32_t* key_element_positions;
-	compare_direction* key_cmp_dirs
+	positional_accessor* key_element_ids;
+	compare_direction* key_cmp_dirs;
 };
 
-fetched_index* fetch_index_from_catalog_manager(rhendb* rdb, const mvcc_snapshot* ss_p, fetched_table* ftabl, uint64_t index_id);
+fetched_index* fetch_index_from_catalog_manager(rhendb* rdb, const mvcc_snapshot* ss_p, fetched_table* ftabl, char* index_name, uint64_t index_id);
 
 void destroy_fetched_index(fetched_index* findx);
 

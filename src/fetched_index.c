@@ -1,8 +1,85 @@
 #include<rhendb/fetched_index.h>
 
-fetched_index* fetch_index_from_catalog_manager(rhendb* rdb, const mvcc_snapshot* ss_p, fetched_table* ftabl, uint64_t index_id)
+fetched_index* fetch_index_from_catalog_manager(rhendb* rdb, const mvcc_snapshot* ss_p, fetched_table* ftabl, char* index_name, uint64_t index_id)
 {
-	return NULL;
+	// fetch the index itself, by name if we were given one, else by its id
+	rhendb_index* index_info = NULL;
+	if(index_name != NULL)
+		index_info = get_catalog_object_by_name_from_catalog(&(rdb->cat_mgr), ss_p, RHENDB_INDEX, index_name);
+	else
+		index_info = get_catalog_object_by_id_from_catalog(&(rdb->cat_mgr), ss_p, RHENDB_INDEX, index_id);
+
+	// no such table is visible to this snapshot
+	if(index_info == NULL)
+		return NULL;
+
+	// make sure it belongs to the right table
+	if(index_info->table_id != ftabl->table_info.id)
+	{
+		free(index_info);
+		return NULL;
+	}
+
+	fetched_index* findx = malloc(sizeof(fetched_index));
+	if(findx == NULL)
+		exit(-1);
+
+	findx->ftabl = ftabl;
+
+	findx->index_info = *index_info;
+	free(index_info);
+
+	findx->index_fragments_attributes_info = get_attributes_for_catalog_object_from_catalog(&(rdb->cat_mgr), ss_p, findx->index_info.id, 0, &(findx->attributes_count));
+
+	findx->index_fragments = get_index_fragments_for_index_from_catalog(&(rdb->cat_mgr), ss_p, findx->index_info.table_id, findx->index_info.id, &(findx->index_fragments_count));
+
+	data_type_info* index_type_info = get_data_type_info_for_rhendb_index_from_catalog(&(rdb->cat_mgr), ss_p, &(findx->index_info));
+	initialize_tuple_def(&(findx->index_record_def), index_type_info);
+
+	findx->key_element_positions = NULL;
+	findx->key_element_ids = NULL;
+	findx->key_cmp_dirs = NULL;
+
+	switch(findx->index_info.access_method)
+	{
+		case RHENDB_BTREE :
+		{
+			findx->key_element_ids = malloc(sizeof(positional_accessor) * (findx->attributes_count + 1));
+			findx->key_element_positions = malloc(sizeof(uint32_t) * 2 * (findx->attributes_count + 1));
+			for(uint32_t i = 0; i < (findx->attributes_count + 1); i++)
+			{
+				if(i < findx->attributes_count)
+				{
+					findx->key_element_positions[2*i] = 0;
+					findx->key_element_positions[2*i+1] = i;
+					findx->key_element_ids[i].positions = &(findx->key_element_positions[2*i]);
+					findx->key_element_ids[i].positions_length = 2;
+				}
+				else
+				{
+					findx->key_element_positions[2*i] = 1;
+					findx->key_element_ids[i].positions = &(findx->key_element_positions[2*i]);
+					findx->key_element_ids[i].positions_length = 1;
+				}
+			}
+
+			findx->key_cmp_dirs = malloc(sizeof(compare_direction) * (findx->attributes_count + 1));
+			for(uint32_t i = 0; i < (findx->attributes_count + 1); i++)
+				findx->key_cmp_dirs[i] = findx->index_fragments_attributes_info[i].cmp_dir;
+
+			if(!init_bplus_tree_tuple_definitions(&(findx->bpttd), &(rdb->persistent_acid_rage_engine.pam_p->pas), &(findx->index_record_def), findx->key_element_ids, findx->key_cmp_dirs, findx->attributes_count+1))
+				exit(-1);
+
+			break;
+		}
+		default :
+		{
+			printf("index type not supported\n");
+			exit(-1);
+		}
+	}
+
+	return findx;
 }
 
 void destroy_fetched_index(fetched_index* findx)
@@ -36,6 +113,9 @@ void destroy_fetched_index(fetched_index* findx)
 
 	if(findx->key_element_positions != NULL)
 		free(findx->key_element_positions);
+
+	if(findx->key_element_ids != NULL)
+		free(findx->key_element_ids);
 
 	if(findx->key_cmp_dirs != NULL)
 		free(findx->key_cmp_dirs);
