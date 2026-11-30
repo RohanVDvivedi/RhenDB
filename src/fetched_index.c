@@ -46,26 +46,23 @@ fetched_index* fetch_index_from_catalog_manager(rhendb* rdb, const mvcc_snapshot
 		{
 			findx->key_element_ids = malloc(sizeof(positional_accessor) * (findx->attributes_count + 1));
 			findx->key_element_positions = malloc(sizeof(uint32_t) * 2 * (findx->attributes_count + 1));
+			findx->key_cmp_dirs = malloc(sizeof(compare_direction) * (findx->attributes_count + 1));
 			for(uint32_t i = 0; i < (findx->attributes_count + 1); i++)
 			{
 				if(i < findx->attributes_count)
 				{
-					findx->key_element_positions[2*i] = 0;
+					findx->key_element_positions[2*i+0] = 0;
 					findx->key_element_positions[2*i+1] = i;
-					findx->key_element_ids[i].positions = &(findx->key_element_positions[2*i]);
-					findx->key_element_ids[i].positions_length = 2;
+					findx->key_element_ids[i] = (positional_accessor){.positions = &(findx->key_element_positions[2*i]), .positions_length = 2};
+					findx->key_cmp_dirs[i] = findx->index_fragments_attributes_info[i].cmp_dir;
 				}
 				else
 				{
-					findx->key_element_positions[2*i] = 1;
-					findx->key_element_ids[i].positions = &(findx->key_element_positions[2*i]);
-					findx->key_element_ids[i].positions_length = 1;
+					findx->key_element_positions[2*i+0] = 1;
+					findx->key_element_ids[i] = (positional_accessor){.positions = &(findx->key_element_positions[2*i]), .positions_length = 1};
+					findx->key_cmp_dirs[i] = ASC;
 				}
 			}
-
-			findx->key_cmp_dirs = malloc(sizeof(compare_direction) * (findx->attributes_count + 1));
-			for(uint32_t i = 0; i < (findx->attributes_count + 1); i++)
-				findx->key_cmp_dirs[i] = findx->index_fragments_attributes_info[i].cmp_dir;
 
 			if(!init_bplus_tree_tuple_definitions(&(findx->bpttd), &(rdb->persistent_acid_rage_engine.pam_p->pas), &(findx->index_record_def), findx->key_element_ids, findx->key_cmp_dirs, findx->attributes_count+1))
 				exit(-1);
