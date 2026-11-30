@@ -1,8 +1,6 @@
 PICKED TASKS
 
- * review/correctness/no-memory-leaks surety for pointer lookup operator
-
- * generate fetched_index that points to the fetched_table, has all root_page_ids, and bplus_tree_tuple_defs that can be used with any partition's index fragment
+ * review/correctness/no-memory-leaks surety for pointer lookup operator and fetched_index
 
  * dml_insert_index to take in FULL output of dml_insert and filter and project to get the tuple to be inserted
  * run a small query plan for this
