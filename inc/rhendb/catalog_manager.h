@@ -76,7 +76,7 @@ struct catalog_manager
 
 	catalog_heap_table indices_table;
 	// delete predicate_expr only when no other id for the same index is alive
-	// mvcc_hdr, id, name, table_id, access_methos(btree or hash), predicate_expr
+	// mvcc_hdr, id, name, table_id, access_methods(btree or hash), predicate_expr
 
 	catalog_clust_table table_partitions_table;
 	// only supports insert/delete no updates to any attribute, fully delete the data structures here at the root_page_ids on garbage collection
