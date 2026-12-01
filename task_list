@@ -4,8 +4,7 @@ PICKED TASKS
 
  * index lookup operator
    * takes input as fetched_index* findx, void* start_key, find_position start_fpos, void* last_key, find_pos last_fpos, uint64_t* partition_indices, uint64_t partition_indices_count
-   * ouput_flags table_id, partiton_id, index_key (to force the inputs in a merge_sorted inputs to get sorted output from all the scans), tuple_pointer
-   * will not check for mvcc visibility
+   * will not check for mvcc visibility, has no mvcc information
 
  * dml_insert_index to take in FULL output of dml_insert and filter and project to get the tuple to be inserted
  * run a small query plan for this
