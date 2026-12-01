@@ -258,15 +258,16 @@ struct pointer_lookup_operator_params
 typedef struct btree_index_conditional btree_index_conditional;
 struct btree_index_conditional
 {
-	// always tries first forward scan, then backward scan, if forced to
-
 	// keys can be NULL for MIN and MAX tuples
 
 	void* start_from_key;
 	find_position start_fpos;
 
-	void* last_from_key;
+	void* last_until_key;
 	find_position last_fpos;
+
+	// note: wrong compare result for the start_from_key and last_until_key may result in no output tuples
+	// it does backward scan also, if the keys and their fpos are reversed
 
 	uint32_t concerned_key_element_count; // ideally same as or lesser than findx->attributes_count
 };
@@ -321,6 +322,8 @@ enum operator_descriptor_type
 
 	OP_SCAN,
 	OP_POINTER_LOOKUP,
+
+	OP_BTREE_INDEX_SCAN,
 };
 
 typedef struct operator_desc operator_desc;
@@ -365,6 +368,8 @@ struct operator_desc
 
 		scan_operator_params                          scan;
 		pointer_lookup_operator_params                pointer_lookup;
+
+		btree_index_scan_operator_params              btree_index_scan;
 	} params;
 
 	const tuple_def* output_tuple_def;
@@ -431,6 +436,8 @@ operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, o
 
 operator_desc* insert_scan_operator_descriptor(query_plan_desc* qpd, const fetched_table* ftabl, uint64_t* partition_indices, uint64_t partition_indices_count, int output_flags, int additional_flags);
 operator_desc* insert_pointer_lookup_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const fetched_table* ftabl, const positional_accessor* partition_id_from_source_positional_accessor, const positional_accessor* tuple_pointer_from_source_positional_accessor, uint64_t lookup_batch_size, int output_flags, int additional_flags);
+
+operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd, const fetched_index* findx, uint64_t* partition_indices, uint64_t partition_indices_count, btree_index_conditional conditions, int output_flags);
 
 void destroy_query_plan_descriptor(query_plan_desc* qpd);
 

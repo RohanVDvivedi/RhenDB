@@ -1660,6 +1660,97 @@ operator_desc* insert_pointer_lookup_operator_descriptor(query_plan_desc* qpd, o
 	return d;
 }
 
+operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd, const fetched_index* findx, uint64_t* partition_indices, uint64_t partition_indices_count, btree_index_conditional conditions, int output_flags)
+{
+	if(findx == NULL)
+	{
+		printf("findx can not be NULL for btree_index_scan_operator_descriptor\n");
+		return NULL;
+	}
+	if(findx->index_info.access_method != RHENDB_BTREE)
+	{
+		printf("findx must be btree index for btree_index_scan_operator_descriptor\n");
+		return NULL;
+	}
+
+	if(output_flags == 0 || MUST_OUTPUT_MVCC_HEADER(output_flags))
+	{
+		printf("must have non-zero output_flags with no mvcc_header requested for btree_index_scan_operator_descriptor\n");
+		return NULL;
+	}
+
+	// validate conditionals
+	{
+		switch(conditions.start_fpos)
+		{
+			case MIN :
+			{
+				if(conditions.last_fpos != MAX && conditions.last_fpos != LESSER_THAN && conditions.last_fpos != LESSER_THAN_EQUALS)
+				{
+					printf("MIN goes only with LT, LTE and MAX for btree_index_scan_operator_descriptor\n");
+					return NULL;
+				}
+				break;
+			}
+
+			case MAX :
+			{
+				if(conditions.last_fpos != MIN && conditions.last_fpos != GREATER_THAN_EQUALS && conditions.last_fpos != GREATER_THAN)
+				{
+					printf("MAX goes only with GT, GTE and MIN for btree_index_scan_operator_descriptor\n");
+					return NULL;
+				}
+				break;
+			}
+
+			case LESSER_THAN :
+			case LESSER_THAN_EQUALS :
+			{
+				if(conditions.last_fpos != MIN && conditions.last_fpos != GREATER_THAN_EQUALS && conditions.last_fpos != GREATER_THAN)
+				{
+					printf("LT/E goes only with GT, GTE and MIN for btree_index_scan_operator_descriptor\n");
+					return NULL;
+				}
+				break;
+			}
+
+			case GREATER_THAN :
+			case GREATER_THAN_EQUALS :
+			{
+				if(conditions.last_fpos != MAX && conditions.last_fpos != LESSER_THAN_EQUALS && conditions.last_fpos != LESSER_THAN)
+				{
+					printf("GT/E goes only with LT, LTE and MAX for btree_index_scan_operator_descriptor\n");
+					return NULL;
+				}
+				break;
+			}
+		}
+
+		if(conditions.start_fpos != MIN && conditions.start_fpos != MAX && conditions.start_from_key == NULL)
+		{
+			printf("start_from_key missing for btree_index_scan_operator_descriptor\n");
+			return NULL;
+		}
+
+		if(conditions.last_fpos != MIN && conditions.last_fpos != MAX && conditions.last_until_key == NULL)
+		{
+			printf("last_until_key missing for btree_index_scan_operator_descriptor\n");
+			return NULL;
+		}
+	}
+
+	operator_resource_counter result = {.buffer_counter = 2, .thread_counter = 1};
+
+	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_BTREE_INDEX_SCAN);
+	d->params.btree_index_scan = (btree_index_scan_operator_params){findx, deep_clone_uint64_array(partition_indices, partition_indices_count), partition_indices_count, conditions, output_flags};
+	d->output_tuple_def = get_index_scan_output_tuple_def(qpd->curr_tx->rdb, findx, output_flags);
+	d->resource_counter = result;
+
+	qpd->output_tuple_def = d->output_tuple_def;
+
+	return d;
+}
+
 // ---------------------------------------------------------------------------------------------------
 // destroy : free everything the descriptor owns, like each operator's free_resources() does
 // ---------------------------------------------------------------------------------------------------
@@ -1734,6 +1825,12 @@ void destroy_query_plan_descriptor(query_plan_desc* qpd)
 			{
 				if(output_tuple_def != NULL)
 					destroy_scan_dml_output_tuple_def(output_tuple_def, d->params.scan.output_flags);
+				break;
+			}
+			case OP_BTREE_INDEX_SCAN :
+			{
+				if(output_tuple_def != NULL)
+					destroy_index_scan_output_tuple_def(output_tuple_def, d->params.btree_index_scan.output_flags);
 				break;
 			}
 			default :
@@ -1842,7 +1939,7 @@ void destroy_query_plan_descriptor(query_plan_desc* qpd)
 			free_string_array(d->params.row_rename.column_names, d->params.row_rename.columns_count);
 		}
 
-		if(d->type == OP_SCAN)
+		if(d->type == OP_SCAN || d->type == OP_BTREE_INDEX_SCAN)
 		{
 			if(d->params.scan.partition_indices != NULL)
 				free(d->params.scan.partition_indices);
