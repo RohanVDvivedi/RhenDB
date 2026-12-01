@@ -69,6 +69,23 @@ fetched_index* fetch_index_from_catalog_manager(rhendb* rdb, const mvcc_snapshot
 
 			break;
 		}
+		case RHENDB_HASH :
+		{
+			findx->key_element_ids = malloc(sizeof(positional_accessor) * findx->attributes_count);
+			findx->key_element_positions = malloc(sizeof(uint32_t) * 2 * findx->attributes_count);
+			findx->key_cmp_dirs = NULL;
+			for(uint32_t i = 0; i < findx->attributes_count; i++)
+			{
+				findx->key_element_positions[2*i+0] = 0;
+				findx->key_element_positions[2*i+1] = i;
+				findx->key_element_ids[i] = (positional_accessor){.positions = &(findx->key_element_positions[2*i]), .positions_length = 2};
+			}
+
+			if(!init_hash_table_tuple_definitions(&(findx->httd), &(rdb->persistent_acid_rage_engine.pam_p->pas), &(findx->index_record_def), findx->key_element_ids, findx->attributes_count, FNV_64_TUPLE_HASHER))
+				exit(-1);
+
+			break;
+		}
 		default :
 		{
 			printf("index type not supported\n");
@@ -101,6 +118,11 @@ void destroy_fetched_index(fetched_index* findx)
 			deinit_bplus_tree_tuple_definitions(&(findx->bpttd));
 			break;
 		}
+		case RHENDB_HASH :
+		{
+			deinit_hash_table_tuple_definitions(&(findx->httd));
+			break;
+		}
 		default :
 		{
 			printf("index type not supported\n");
@@ -117,3 +139,9 @@ void destroy_fetched_index(fetched_index* findx)
 	if(findx->key_cmp_dirs != NULL)
 		free(findx->key_cmp_dirs);
 }
+
+tuple_def* get_index_scan_output_tuple_def(rhendb* rdb, const fetched_table* ftabl, int output_flags);
+
+void* project_to_index_scan_output_tuple_def(rhendb* rdb, const tuple_def* output_tuple_def, const fetched_table* ftabl, uint64_t partition_index_in_info, tuple_pointer tptr, const void* heap_record, int output_flags);
+
+void destroy_index_scan_output_tuple_def(tuple_def* output_tuple_def, int output_flags);
