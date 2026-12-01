@@ -260,10 +260,10 @@ struct btree_index_conditional
 {
 	// keys can be NULL for MIN and MAX tuples
 
-	void* start_from_key;
+	void* start_from_key; // borrowed
 	find_position start_fpos;
 
-	void* last_until_key;
+	void* last_until_key; // borrowed
 	find_position last_fpos;
 
 	// note: wrong compare result for the start_from_key and last_until_key may result in no output tuples
