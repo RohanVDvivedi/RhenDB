@@ -7,6 +7,7 @@
 #include<rhendb/projection_type.h>
 #include<rhendb/scan_dml_output_type.h>
 #include<rhendb/fetched_table.h>
+#include<rhendb/fetched_index.h>
 #include<rhendb/interim_tuple_store.h>
 
 #include<boompar/sync_pipe.h>
@@ -252,6 +253,32 @@ struct pointer_lookup_operator_params
 	uint64_t lookup_batch_size;
 	int output_flags;
 	int additional_flags;
+};
+
+typedef struct btree_index_conditional btree_index_conditional;
+struct btree_index_conditional
+{
+	// always tries first forward scan, then backward scan, if forced to
+
+	// keys can be NULL for MIN and MAX tuples
+
+	void* start_from_key;
+	find_position start_fpos;
+
+	void* last_from_key;
+	find_position last_fpos;
+
+	uint32_t concerned_key_element_count; // ideally same as or lesser than findx->attributes_count
+};
+
+typedef struct btree_index_scan_operator_params btree_index_scan_operator_params;
+struct btree_index_scan_operator_params
+{
+	const fetched_index* findx;
+	uint64_t* partition_indices; // partition_indices to scan, if NULL scan them all
+	uint64_t partition_indices_count; // if 0 scan them all
+	btree_index_conditional conditions;
+	int output_flags;
 };
 
 // ===================================================================================================
