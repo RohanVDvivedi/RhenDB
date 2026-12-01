@@ -138,6 +138,8 @@ void destroy_fetched_index(fetched_index* findx)
 
 	if(findx->key_cmp_dirs != NULL)
 		free(findx->key_cmp_dirs);
+
+	free(findx);
 }
 
 tuple_def* get_index_scan_output_tuple_def(rhendb* rdb, const fetched_index* findx, int output_flags)
@@ -184,7 +186,7 @@ tuple_def* get_index_scan_output_tuple_def(rhendb* rdb, const fetched_index* fin
 	if(MUST_OUTPUT_INDEX_TUPLE(output_flags))
 	{
 		strncpy(output_dti->containees[output_dti_element_count].field_name, findx->index_info.name, 64);
-		output_dti->containees[output_dti_element_count].al.type_info = findx->index_record_def.type_info;
+		output_dti->containees[output_dti_element_count].al.type_info = findx->index_record_def.type_info->containees[0].al.type_info;
 
 		output_tuple_max_size += output_dti->containees[output_dti_element_count].al.type_info->is_variable_sized ? (8 + output_dti->containees[output_dti_element_count].al.type_info->max_size) : (1 + output_dti->containees[output_dti_element_count].al.type_info->size);
 		output_dti_element_count++;

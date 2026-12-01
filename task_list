@@ -1,7 +1,5 @@
 PICKED TASKS
 
- * review/correctness/no-memory-leaks surety for pointer lookup operator and fetched_index, along with it's output_flags logic, and output_tuple building logic
-
  * index lookup operator
    * takes input as fetched_index* findx, void* start_key, find_position start_fpos, void* last_key, find_pos last_fpos, uint64_t* partition_indices, uint64_t partition_indices_count
    * will not check for mvcc visibility, has no mvcc information
