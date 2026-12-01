@@ -2,15 +2,17 @@ PICKED TASKS
 
  * review/correctness/no-memory-leaks surety for pointer lookup operator and fetched_index
 
+ * index lookup operator
+   * takes input as fetched_index* findx, void* start_key, find_position start_fpos, void* last_key, find_pos last_fpos, uint64_t* partition_indices, uint64_t partition_indices_count
+   * ouput_flags table_id, partiton_id, index_key (to force the inputs in a merge_sorted inputs to get sorted output from all the scans), tuple_pointer
+   * will not check for mvcc visibility
+
  * dml_insert_index to take in FULL output of dml_insert and filter and project to get the tuple to be inserted
  * run a small query plan for this
  * we might need a mechanism to stack the current temp_ext_store and instead use a temporary one that can be discarded immediately
  * for text, blob and numeric, we materialize it all and try to fit them in string, binary and number and make sure the index tuple fits, if it does not fit we abort
  * max index tuple size should also not cross 0.47 of the page size, and if the tuple insert fails then also we return the same tuple index keys too large error
  * unlike the dml_insert, there will be no output_flags or additional_flags or ots_p to write data into, we only return the error if once occurs and the number of index entries inserted
-
- * index lookup operator
-   * int is_start_inclusive, datum* start, int is_last_inclusive, datum* last, key_element_count
 
  * index_nested_loop_join -> left lookup, for each exists in right index, and right_expr != NULL and is true, output left, right as a pair of all matches
  * index_nested_loop_semi_join -> left lookup, if exists in right index, and right_expr != NULL and is true, output left
