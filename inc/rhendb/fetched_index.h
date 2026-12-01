@@ -40,7 +40,7 @@ void destroy_fetched_index(fetched_index* findx);
 
 // these 3 functions take care of the output of the index_scan
 tuple_def* get_index_scan_output_tuple_def(rhendb* rdb, const fetched_index* findx, int output_flags);
-void* project_to_index_scan_output_tuple_def(rhendb* rdb, const tuple_def* output_tuple_def, const fetched_table* ftabl, uint64_t partition_index_in_info, tuple_pointer tptr, const void* heap_record, int output_flags);
+void* project_to_index_scan_output_tuple_def(rhendb* rdb, const tuple_def* output_tuple_def, const fetched_index* findx, uint64_t partition_index_in_info, const void* index_record, int output_flags);
 void destroy_index_scan_output_tuple_def(tuple_def* output_tuple_def, int output_flags);
 
 #endif

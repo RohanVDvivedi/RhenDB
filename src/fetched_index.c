@@ -197,7 +197,40 @@ tuple_def* get_index_scan_output_tuple_def(rhendb* rdb, const fetched_index* fin
 	return output_tuple_def;
 }
 
-void* project_to_index_scan_output_tuple_def(rhendb* rdb, const tuple_def* output_tuple_def, const fetched_table* ftabl, uint64_t partition_index_in_info, tuple_pointer tptr, const void* heap_record, int output_flags);
+void* project_to_index_scan_output_tuple_def(rhendb* rdb, const tuple_def* output_tuple_def, const fetched_index* findx, uint64_t partition_index_in_info, const void* index_record, int output_flags)
+{
+	void* output_tuple = malloc(get_maximum_tuple_size(output_tuple_def));
+	init_tuple(output_tuple_def, output_tuple);
+
+	uint32_t attr_index = 0;
+
+	if(MUST_OUTPUT_TABLE_ID(output_flags))
+	{
+		set_element_in_tuple(output_tuple_def, STATIC_POSITION(attr_index), output_tuple, &((datum){.uint_value = findx->ftabl->table_info.id}), UINT32_MAX);
+		attr_index++;
+	}
+
+	if(MUST_OUTPUT_PARTITION_ID(output_flags))
+	{
+		set_element_in_tuple(output_tuple_def, STATIC_POSITION(attr_index), output_tuple, &((datum){.uint_value = findx->ftabl->table_partitions_info[partition_index_in_info].partition_id}), UINT32_MAX);
+		attr_index++;
+	}
+
+	if(MUST_OUTPUT_TUPLE_POINTER(output_flags))
+	{
+		set_element_in_tuple_from_tuple(output_tuple_def, STATIC_POSITION(attr_index), output_tuple, &(findx->index_record_def), STATIC_POSITION(1), index_record, UINT32_MAX);
+		attr_index++;
+	}
+
+	if(MUST_OUTPUT_INDEX_TUPLE(output_flags))
+	{
+		set_element_in_tuple_from_tuple(output_tuple_def, STATIC_POSITION(attr_index), output_tuple, &(findx->index_record_def), STATIC_POSITION(0), index_record, UINT32_MAX);
+		attr_index++;
+	}
+
+	output_tuple = realloc(output_tuple, get_tuple_size(output_tuple_def, output_tuple));
+	return output_tuple;
+}
 
 void destroy_index_scan_output_tuple_def(tuple_def* output_tuple_def, int output_flags)
 {
