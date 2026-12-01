@@ -9,7 +9,7 @@
 
 // helpers below
 
-// approrpiate renamed from index scans and heap table scans
+// appropriate renamed from index scans and heap table scans
 #define HEAP_TUPLE_IN_OUTPUT         DATA_TUPLE_IN_OUTPUT
 #define INDEX_TUPLE_IN_OUTPUT        DATA_TUPLE_IN_OUTPUT
 
