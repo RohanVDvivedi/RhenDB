@@ -145,7 +145,7 @@ tuple_def* get_scan_dml_output_tuple_def(rhendb* rdb, const fetched_table* ftabl
 			output_dti_element_count++;
 		}
 
-		if(MUST_OUTPUT_TUPLE_POINTER_ID(output_flags))
+		if(MUST_OUTPUT_TUPLE_POINTER(output_flags))
 		{
 			strncpy(output_dti->containees[output_dti_element_count].field_name, "tuple_pointer", 64);
 			output_dti->containees[output_dti_element_count].al.type_info = &(rdb->persistent_acid_rage_engine.pam_p->pas.tuple_pointer_type_info);
@@ -261,7 +261,7 @@ void* project_to_scan_dml_output_tuple_def(rhendb* rdb, const tuple_def* output_
 		attr_index++;
 	}
 
-	if(MUST_OUTPUT_TUPLE_POINTER_ID(output_flags))
+	if(MUST_OUTPUT_TUPLE_POINTER(output_flags))
 	{
 		char tptr_tpl[sizeof(tuple_pointer)];
 		set_tuple_pointer(tptr_tpl, tptr, &(rdb->persistent_acid_rage_engine.pam_p->pas));

@@ -140,7 +140,62 @@ void destroy_fetched_index(fetched_index* findx)
 		free(findx->key_cmp_dirs);
 }
 
-tuple_def* get_index_scan_output_tuple_def(rhendb* rdb, const fetched_table* ftabl, int output_flags);
+tuple_def* get_index_scan_output_tuple_def(rhendb* rdb, const fetched_index* findx, int output_flags)
+{
+	if(output_flags == 0)
+		return NULL;
+
+	if(MUST_OUTPUT_MVCC_HEADER(output_flags)) // index tuples have no mvcc header
+		return NULL;
+
+	tuple_def* output_tuple_def = malloc(sizeof(tuple_def));
+	data_type_info* output_dti = malloc(sizeof_tuple_data_type_info(5)); // may be over allocation
+
+	uint32_t output_dti_element_count = 0;
+	uint64_t output_tuple_max_size = 8;
+
+	if(MUST_OUTPUT_TABLE_ID(output_flags))
+	{
+		strncpy(output_dti->containees[output_dti_element_count].field_name, "table_id", 64);
+		output_dti->containees[output_dti_element_count].al.type_info = UINT_NON_NULLABLE[8];
+
+		output_tuple_max_size += 8;
+		output_dti_element_count++;
+	}
+
+	if(MUST_OUTPUT_PARTITION_ID(output_flags))
+	{
+		strncpy(output_dti->containees[output_dti_element_count].field_name, "partition_id", 64);
+		output_dti->containees[output_dti_element_count].al.type_info = UINT_NON_NULLABLE[8];
+
+		output_tuple_max_size += 8;
+		output_dti_element_count++;
+	}
+
+	if(MUST_OUTPUT_TUPLE_POINTER(output_flags))
+	{
+		strncpy(output_dti->containees[output_dti_element_count].field_name, "tuple_pointer", 64);
+		output_dti->containees[output_dti_element_count].al.type_info = &(rdb->persistent_acid_rage_engine.pam_p->pas.tuple_pointer_type_info);
+
+		output_tuple_max_size += sizeof(tuple_pointer);
+		output_dti_element_count++;
+	}
+
+	if(MUST_OUTPUT_INDEX_TUPLE(output_flags))
+	{
+		strncpy(output_dti->containees[output_dti_element_count].field_name, findx->index_info.name, 64);
+		output_dti->containees[output_dti_element_count].al.type_info = findx->index_record_def.type_info;
+
+		output_tuple_max_size += output_dti->containees[output_dti_element_count].al.type_info->is_variable_sized ? (8 + output_dti->containees[output_dti_element_count].al.type_info->max_size) : (1 + output_dti->containees[output_dti_element_count].al.type_info->size);
+		output_dti_element_count++;
+	}
+
+	initialize_tuple_data_type_info(output_dti, findx->index_info.name, 0, output_tuple_max_size, output_dti_element_count);
+
+	initialize_tuple_def(output_tuple_def, output_dti);
+
+	return output_tuple_def;
+}
 
 void* project_to_index_scan_output_tuple_def(rhendb* rdb, const tuple_def* output_tuple_def, const fetched_table* ftabl, uint64_t partition_index_in_info, tuple_pointer tptr, const void* heap_record, int output_flags);
 

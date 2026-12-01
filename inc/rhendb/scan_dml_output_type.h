@@ -21,7 +21,7 @@
 // checks
 #define MUST_OUTPUT_TABLE_ID(flags)           ((flags) & TABLE_ID_IN_OUTPUT)
 #define MUST_OUTPUT_PARTITION_ID(flags)       ((flags) & PARTITION_ID_IN_OUTPUT)
-#define MUST_OUTPUT_TUPLE_POINTER_ID(flags)   ((flags) & TUPLE_POINTER_IN_OUTPUT)
+#define MUST_OUTPUT_TUPLE_POINTER(flags)   ((flags) & TUPLE_POINTER_IN_OUTPUT)
 #define MUST_OUTPUT_MVCC_HEADER(flags)        ((flags) & MVCC_HEADER_IN_OUTPUT)
 #define MUST_OUTPUT_HEAP_TUPLE(flags)         ((flags) & HEAP_TUPLE_IN_OUTPUT)
 #define MUST_OUTPUT_INDEX_TUPLE(flags)        ((flags) & INDEX_TUPLE_IN_OUTPUT)
