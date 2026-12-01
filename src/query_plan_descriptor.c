@@ -1681,6 +1681,12 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 
 	// validate conditionals
 	{
+		if(conditions.concerned_key_element_count > findx->attributes_count)
+		{
+			printf("too high concerned_key_element_count for btree_index_scan_operator_descriptor\n");
+			return NULL;
+		}
+
 		switch(conditions.start_fpos)
 		{
 			case MIN :
@@ -1939,10 +1945,15 @@ void destroy_query_plan_descriptor(query_plan_desc* qpd)
 			free_string_array(d->params.row_rename.column_names, d->params.row_rename.columns_count);
 		}
 
-		if(d->type == OP_SCAN || d->type == OP_BTREE_INDEX_SCAN)
+		if(d->type == OP_SCAN)
 		{
 			if(d->params.scan.partition_indices != NULL)
 				free(d->params.scan.partition_indices);
+		}
+		else if(d->type == OP_BTREE_INDEX_SCAN)
+		{
+			if(d->params.btree_index_scan.partition_indices != NULL)
+				free(d->params.btree_index_scan.partition_indices);
 		}
 
 		// delete the expression evaluation context template, if this operator built one
