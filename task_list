@@ -14,8 +14,10 @@ PICKED TASKS
  * max index tuple size should also not cross 0.47 of the page size, and if the tuple insert fails then also we return the same tuple index keys too large error
  * unlike the dml_insert, there will be no output_flags or additional_flags or ots_p to write data into, we only return the error if once occurs and the number of index entries inserted
 
- * index_nested_loop_join -> left lookup, for each exists in right index, and right_expr != NULL and is true, output left, right as a pair of all matches
- * index_nested_loop_semi_join -> left lookup, if exists in right index, and right_expr != NULL and is true, output left
+ * index_nested_loop_join
+ * index_nested_loop_semi_join
+   * must start a simple index look up as a sub query sub query and check for existence and right side lookup join based on the index
+   * write index scan and everything will be solved
 
 -----------------------------------------------------------------
 
