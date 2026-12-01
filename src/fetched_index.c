@@ -199,4 +199,11 @@ tuple_def* get_index_scan_output_tuple_def(rhendb* rdb, const fetched_index* fin
 
 void* project_to_index_scan_output_tuple_def(rhendb* rdb, const tuple_def* output_tuple_def, const fetched_table* ftabl, uint64_t partition_index_in_info, tuple_pointer tptr, const void* heap_record, int output_flags);
 
-void destroy_index_scan_output_tuple_def(tuple_def* output_tuple_def, int output_flags);
+void destroy_index_scan_output_tuple_def(tuple_def* output_tuple_def, int output_flags)
+{
+	if(output_tuple_def == NULL)
+		return ;
+
+	free(output_tuple_def->type_info);
+	free(output_tuple_def);
+}
