@@ -66,6 +66,6 @@ void open_pointer_lookup_operator(operator* o);
 
 //-------------------------------------
 
-static void open_btree_index_scan_operator(operator* o){}
+void open_btree_index_scan_operator(operator* o);
 
 #endif
