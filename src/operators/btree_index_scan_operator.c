@@ -194,9 +194,10 @@ static void destroy_state(operator* o)
 			delete_bplus_tree_iterator(this_state->bpi_p, NULL, &abort_error);
 
 		if(this_state->last_until_keys != NULL)
-		{
 			free(this_state->last_until_keys);
-		}
+
+		if(this_state->key_dtis != NULL)
+			free(this_state->key_dtis);
 
 		free(this_state);
 	}
