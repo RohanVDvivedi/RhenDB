@@ -1,10 +1,5 @@
 PICKED TASKS
 
- * index lookup operator
-   * takes input as fetched_index* findx, void* start_key, find_position start_fpos, void* last_key, find_pos last_fpos, uint64_t* partition_indices, uint64_t partition_indices_count
-   * will not check for mvcc visibility, has no mvcc information
-   * does not take additional_flags as input
-
  * dml_insert_index to take in FULL output of dml_insert and filter and project to get the tuple to be inserted
  * run a small query plan for this
  * we might need a mechanism to stack the current temp_ext_store and instead use a temporary one that can be discarded immediately
