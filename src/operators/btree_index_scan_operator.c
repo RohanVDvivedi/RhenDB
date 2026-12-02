@@ -212,7 +212,7 @@ void open_btree_index_scan_operator(operator* o)
 
 	this_state->partition_index_holder = 0; // scan partitions from the first in the desired list, incrementing as each is exhausted
 
-	this_state->is_forward_running_iterator = (o->desc->params.btree_index_scan.conditions.last_fpos == MIN) || (o->desc->params.btree_index_scan.conditions.last_fpos == GREATER_THAN) || (o->desc->params.btree_index_scan.conditions.last_fpos == GREATER_THAN_EQUALS);
+	this_state->is_forward_running_iterator = (o->desc->params.btree_index_scan.conditions.start_fpos == MIN) || (o->desc->params.btree_index_scan.conditions.start_fpos == GREATER_THAN) || (o->desc->params.btree_index_scan.conditions.start_fpos == GREATER_THAN_EQUALS);
 
 	this_state->bpi_p = NULL; // the current partition is opened lazily on the first next_tuple()
 
