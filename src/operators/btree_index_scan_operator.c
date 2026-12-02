@@ -123,7 +123,7 @@ static void* next_tuple(operator* o, int* error_code)
 		// if the current tuple violates the last_until_key
 		if(o->desc->params.btree_index_scan.conditions.last_fpos != MIN && o->desc->params.btree_index_scan.conditions.last_fpos != MAX)
 		{
-			int compare_with_last_until_key = compare_tuple_with_datum_rhendb(curr_index_record, o->desc->params.btree_index_scan.findx->bpttd.record_def, o->desc->params.btree_index_scan.findx->bpttd.key_element_ids, this_state->last_until_keys, this_state->key_dtis, findx->bpttd.key_compare_direction, o->desc->params.btree_index_scan.conditions.concerned_key_element_count, tx);
+			int compare_with_last_until_key = compare_tuple_with_datum_rhendb(curr_index_record, findx->bpttd.record_def, findx->bpttd.key_element_ids, this_state->last_until_keys, this_state->key_dtis, findx->bpttd.key_compare_direction, o->desc->params.btree_index_scan.conditions.concerned_key_element_count, tx);
 
 			if(o->desc->params.btree_index_scan.conditions.last_fpos == GREATER_THAN_EQUALS && compare_with_last_until_key < 0)
 			{
