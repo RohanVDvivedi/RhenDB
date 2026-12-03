@@ -2183,13 +2183,25 @@ static data_type_info* get_data_type_info_for_rhendb_attribute(catalog_manager* 
 		}
 
 		case RHENDB_STRING :
-			return get_text_inline_type_info(attr.size); break;
+		{
+			data_type_info* dti_p = get_text_inline_type_info(attr.size);
+			finalize_type_info(dti_p);
+			return dti_p;
+		}
 
 		case RHENDB_BINARY :
-			return get_blob_inline_type_info(attr.size); break;
+		{
+			data_type_info* dti_p = get_blob_inline_type_info(attr.size);
+			finalize_type_info(dti_p);
+			return dti_p;
+		}
 
 		case RHENDB_NUMBER :
-			return get_numeric_inline_type_info(attr.size); break;
+		{
+			data_type_info* dti_p = get_numeric_inline_type_info(attr.size);
+			finalize_type_info(dti_p);
+			return dti_p;
+		}
 
 		case RHENDB_TEXT :
 			return catmgr_p->union_text_type_info; break;
