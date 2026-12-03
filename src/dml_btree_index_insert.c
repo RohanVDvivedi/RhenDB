@@ -355,11 +355,13 @@ uint64_t dml_btree_index_insert(
 				get_sign_bits_and_exponent_for_materialized_numeric(&m, &sign_bits, &exponent);
 				set_sign_bits_and_exponent_for_numeric(sign_bits, exponent, index_record, &(findx->index_record_def), STATIC_POSITION(0, i));
 
+				uint32_t digit_count = get_digits_count_for_materialized_numeric(&m);
+				if(digit_count > 0)
 				{
 					int abort_error = 0;
-					digit_write_iterator* it = get_new_digit_write_iterator(index_record, &(findx->index_record_def), STATIC_POSITION(0, i), 0 /* not needed */, get_NULL_tuple_pointer(&(engine->pam_p->pas)), get_digits_count_for_materialized_numeric(&m), &(engine->bstd), engine->pam_p, engine->pmm_p);
+					digit_write_iterator* it = get_new_digit_write_iterator(index_record, &(findx->index_record_def), STATIC_POSITION(0, i), 0 /* not needed */, get_NULL_tuple_pointer(&(engine->pam_p->pas)), digit_count, &(engine->bstd), engine->pam_p, engine->pmm_p);
 					uint32_t digits_written = 0;
-					while(digits_written < get_digits_count_for_materialized_numeric(&m))
+					while(digits_written < digit_count)
 					{
 						cy_uint next_digits_count = 0;
 						const uint64_t* next_digits = peek_all_contiguous_from_front_in_digits_list(&(m.digits), digits_written, &next_digits_count);
@@ -371,7 +373,7 @@ uint64_t dml_btree_index_insert(
 					}
 					delete_digit_write_iterator(it, NULL, &abort_error);
 
-					if(digits_written < get_digits_count_for_materialized_numeric(&m))
+					if(digits_written < digit_count)
 					{
 						deinitialize_materialized_numeric(&m);
 						free(t);
