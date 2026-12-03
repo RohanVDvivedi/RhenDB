@@ -75,4 +75,22 @@ uint64_t dml_delete(
 	int additional_flags,
 	int* dml_error);
 
+// dml_btree_insert errors
+#define DML_BTREE_INDEX_INSERT_INDEX_KEY_TOO_BIG  (-6201)
+
+// inserts a btree index entry after materializing it as an index record entry, with the key data and the tuple pointer
+// here the its_p is same as the output ots_p of the dml_insert, input_flags is it's output_flags
+// input_flags must atleast be PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT | HEAP_TUPLE_IN_OUTPUT
+// it will construct a temporary query plan as constant_dataset_operator -> selection_operator (if has predicate expression) -> projection_operator (same as project_from(name) or projext_using(derived_from_expr), if present) -> sort_operator (by whole record, if sorted_inserts is set)
+// pull records from it one by one and inserts them in the btree at the right partiton in findx
+// returns counts and dml_error, dml_error will be set to DML_BTREE_INSERT_INDEX_KEY_TOO_BIG only if the index entry construction fails OR insert fails because of check_if_record_can_be_inserted_for_bplus_tree_tuple_definitions() (checked onpy post failure of insert call)
+// duplicates are just skiped, this is another reason, why returned counter may be lesser than the original tuple count of its_p
+uint64_t dml_btree_index_insert(
+	interim_tuple_store* its_p,
+	const tuple_def* input_tuple_def,
+	int input_flags,
+	const fetched_index* findx,
+	int sorted_inserts,
+	int* dml_error);
+
 #endif
