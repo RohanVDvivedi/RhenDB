@@ -13,6 +13,8 @@
 
 #define DML_SUCCESS                           0
 
+#define DML_TRANSACTION_LACKS_TRANSACTION_ID  (-6000)
+
 // dml_insert errors
 #define DML_INSERT_MATERIALIZATION_FAILED  (-6001) // an extended (text/blob/numeric/jsonb) value failed to materialize
 #define DML_INSERT_RECORD_TOO_BIG          (-6002) // the built heap record does not fit PAGE_FILL_PER_TUPLE * page_size
@@ -77,8 +79,10 @@ uint64_t dml_delete(
 	int* dml_error);
 
 // dml_btree_insert errors
-#define DML_BTREE_INDEX_INSERT_INDEX_KEY_TOO_BIG          (-6201)
-#define DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED (-6202) // bad input_flags/index, an index predicate or derived expression failed to parse/validate, an index attribute name does not exist on the table, or the capturing query itself errored at runtime
+#define DML_BTREE_INDEX_INSERT_INDEX_KEY_TOO_BIG             (-6201)
+#define DML_BTREE_INDEX_INSERT_INDEX_LACKS_MANDATORY_INPUTS  (-6202)
+#define DML_BTREE_INDEX_INSERT_WRONG_INDEX                   (-6203)
+#define DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED    (-6204) // bad input_flags/index, an index predicate or derived expression failed to parse/validate, an index attribute name does not exist on the table, or the capturing query itself errored at runtime
 
 // inserts a btree index entry after materializing it as an index record entry, with the key data and the tuple pointer
 // here the its_p is same as the output ots_p of the dml_insert, input_flags is it's output_flags

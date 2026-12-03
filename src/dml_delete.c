@@ -195,7 +195,7 @@ uint64_t dml_delete(
 
 	if(tx->snapshot == NULL || !(tx->snapshot->has_self_transaction_id))
 	{
-		(*dml_error) = DML_DELETE_FAILED;
+		(*dml_error) = DML_TRANSACTION_LACKS_TRANSACTION_ID;
 		return 0;
 	}
 

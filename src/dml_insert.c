@@ -282,7 +282,7 @@ uint64_t dml_insert(
 
 	if(tx->snapshot == NULL || !(tx->snapshot->has_self_transaction_id))
 	{
-		(*dml_error) = DML_INSERT_FAILED;
+		(*dml_error) = DML_TRANSACTION_LACKS_TRANSACTION_ID;
 		return 0;
 	}
 
