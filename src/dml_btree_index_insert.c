@@ -294,7 +294,7 @@ uint64_t dml_btree_index_insert(
 
 			if(abort_error)
 			{
-				continue;				
+				continue;
 			}
 			else if(ok)
 			{
