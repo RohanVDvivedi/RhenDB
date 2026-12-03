@@ -77,7 +77,8 @@ uint64_t dml_delete(
 	int* dml_error);
 
 // dml_btree_insert errors
-#define DML_BTREE_INDEX_INSERT_INDEX_KEY_TOO_BIG  (-6201)
+#define DML_BTREE_INDEX_INSERT_INDEX_KEY_TOO_BIG          (-6201)
+#define DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED (-6202) // bad input_flags/index, an index predicate or derived expression failed to parse/validate, an index attribute name does not exist on the table, or the capturing query itself errored at runtime
 
 // inserts a btree index entry after materializing it as an index record entry, with the key data and the tuple pointer
 // here the its_p is same as the output ots_p of the dml_insert, input_flags is it's output_flags
