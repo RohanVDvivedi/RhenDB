@@ -360,14 +360,14 @@ uint64_t dml_btree_index_insert(
 					while(digits_written < get_digits_count_for_materialized_numeric(&m))
 					{
 						cy_uint next_digits_count = 0;
-						const uint64_t* next_digits = peek_all_contiguous_from_front_in_digits_list(&(e->digits), digits_written, &next_digits_count);
+						const uint64_t* next_digits = peek_all_contiguous_from_front_in_digits_list(&(m.digits), digits_written, &next_digits_count);
 
-						uint32_t wrote = append_to_digit_write_iterator(it, next_digits, next_digits_count, NULL, NULL, abort_error);
+						uint32_t wrote = append_to_digit_write_iterator(it, next_digits, next_digits_count, NULL, NULL, &abort_error);
 						if(wrote < next_digits_count)
 							break;
 						digits_written += wrote;
 					}
-					delete_digit_write_iterator(it, NULL, abort_error);
+					delete_digit_write_iterator(it, NULL, &abort_error);
 
 					if(digits_written < get_digits_count_for_materialized_numeric(&m))
 					{
