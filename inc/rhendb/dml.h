@@ -91,6 +91,7 @@ uint64_t dml_btree_index_insert(
 	int input_flags,
 	const fetched_index* findx,
 	int sorted_inserts,
+	transaction* tx,
 	int* dml_error);
 
 #endif
