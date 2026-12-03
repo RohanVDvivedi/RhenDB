@@ -11,6 +11,8 @@
 #include<tupleindexer/bplus_tree/bplus_tree.h>
 #include<tupleindexer/bplus_tree/bplus_tree_tuple_definitions.h>
 
+#include<rhendb/util_materialization.h>
+
 #include<stdlib.h>
 #include<string.h>
 
@@ -274,12 +276,124 @@ uint64_t dml_btree_index_insert(
 
 		init_tuple(&(findx->index_record_def), index_record);
 
-		set_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(0), index_record, EMPTY_DATUM, UINT32_MAX);
+		if(!set_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(0), index_record, EMPTY_DATUM, UINT32_MAX))
+		{
+			free(t);
+			(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+			goto DONE;
+		}
 
 		for(uint64_t i = 0; i < findx->attributes_count; i++)
-			set_element_in_tuple_from_tuple(&(findx->index_record_def), STATIC_POSITION(0, i), index_record, proj_def, STATIC_POSITION(1 + i), t, UINT32_MAX);
+		{
+			const data_type_info* src_dti;
+			datum src;
+			if(!get_value_from_element_from_tuple(&src, &src_dti, proj_def, STATIC_POSITION(0, i), t) || is_datum_NULL(&src))
+				continue;
 
-		set_element_in_tuple_from_tuple(&(findx->index_record_def), STATIC_POSITION(1), index_record, proj_def, STATIC_POSITION(1 + findx->attributes_count), t, UINT32_MAX);
+			if(is_primitive_numeral_type_info(src_dti))
+			{
+				if(!set_element_in_tuple_from_tuple(&(findx->index_record_def), STATIC_POSITION(0, i), index_record, proj_def, STATIC_POSITION(1 + i), t, UINT32_MAX))
+				{
+					free(t);
+					(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+					goto DONE;
+				}
+			}
+			else if(is_text_type_info(src_dti) || is_blob_type_info(src_dti))
+			{
+				if(!set_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(0, i), index_record, EMPTY_DATUM, UINT32_MAX))
+				{
+					free(t);
+					(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+					goto DONE;
+				}
+				uint32_t limit_bytes = get_max_size_increment_allowed_for_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(0, i), index_record) + 1;
+
+				uint32_t length = 0, capacity = 0; int materialization_error = 0;
+				char* bytes = materialize_tbj(src, src_dti, tx, &length, &capacity, limit_bytes, &materialization_error);
+				if(materialization_error)
+				{
+					free(t);
+					(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+					goto DONE;
+				}
+
+				if(!set_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(0, i), index_record, &((datum){.string_or_binary_value = bytes, .string_or_binary_size = length}), UINT32_MAX))
+				{
+					if(capacity > 0)
+						free(bytes);
+					free(t);
+					(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+					goto DONE;
+				}
+
+				if(capacity > 0)
+					free(bytes);
+			}
+			else if(is_numeric_type_info(src_dti))
+			{
+				if(!set_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(0, i), index_record, EMPTY_DATUM, UINT32_MAX))
+				{
+					free(t);
+					(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+					goto DONE;
+				}
+				uint32_t limit_digits = (get_max_size_increment_allowed_for_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(0, i), index_record) / BYTES_PER_NUMERIC_DIGIT) + 1;
+
+				int materialization_error = 0;
+				materialized_numeric m = materialize_numeric1(src, src_dti, tx, limit_digits, &materialization_error);
+				if(materialization_error)
+				{
+					free(t);
+					(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+					goto DONE;
+				}
+
+				numeric_sign_bits sign_bits; int16_t exponent;
+				get_sign_bits_and_exponent_for_materialized_numeric(&m, &sign_bits, &exponent);
+				set_sign_bits_and_exponent_for_numeric(sign_bits, exponent, index_record, &(findx->index_record_def), STATIC_POSITION(0, i));
+
+				{
+					int abort_error = 0;
+					digit_write_iterator* it = get_new_digit_write_iterator(index_record, &(findx->index_record_def), STATIC_POSITION(0, i), 0 /* not needed */, get_NULL_tuple_pointer(&(engine->pam_p->pas)), get_digits_count_for_materialized_numeric(&m), &(engine->bstd), engine->pam_p, engine->pmm_p);
+					uint32_t digits_written = 0;
+					while(digits_written < get_digits_count_for_materialized_numeric(&m))
+					{
+						cy_uint next_digits_count = 0;
+						const uint64_t* next_digits = peek_all_contiguous_from_front_in_digits_list(&(e->digits), digits_written, &next_digits_count);
+
+						uint32_t wrote = append_to_digit_write_iterator(it, next_digits, next_digits_count, NULL, NULL, abort_error);
+						if(wrote < next_digits_count)
+							break;
+						digits_written += wrote;
+					}
+					delete_digit_write_iterator(it, NULL, abort_error);
+
+					if(digits_written < get_digits_count_for_materialized_numeric(&m))
+					{
+						deinitialize_materialized_numeric(&m);
+						free(t);
+						(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+						goto DONE;
+					}
+				}
+
+				deinitialize_materialized_numeric(&m);
+			}
+			else
+			{
+				free(t);
+				(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+				goto DONE;
+			}
+		}
+
+		if(!set_element_in_tuple_from_tuple(&(findx->index_record_def), STATIC_POSITION(1), index_record, proj_def, STATIC_POSITION(1 + findx->attributes_count), t, UINT32_MAX))
+		{
+			free(t);
+			(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+			goto DONE;
+		}
 
 		free(t);
 
@@ -311,7 +425,7 @@ uint64_t dml_btree_index_insert(
 					(*dml_error) = DML_BTREE_INDEX_INSERT_INDEX_KEY_TOO_BIG;
 					goto DONE;
 				}
-				else // duplicvates case, just skip
+				else // duplicates case, just skip
 				{
 					record_done = 1;
 				}
