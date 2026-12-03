@@ -287,7 +287,7 @@ uint64_t dml_btree_index_insert(
 		{
 			const data_type_info* src_dti;
 			datum src;
-			if(!get_value_from_element_from_tuple(&src, &src_dti, proj_def, STATIC_POSITION(0, i), t) || is_datum_NULL(&src))
+			if(!get_value_from_element_from_tuple(&src, &src_dti, proj_def, STATIC_POSITION(1 + i), t) || is_datum_NULL(&src))
 				continue;
 
 			if(is_primitive_numeral_type_info(src_dti))
