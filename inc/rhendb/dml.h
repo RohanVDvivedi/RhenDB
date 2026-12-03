@@ -3,6 +3,7 @@
 
 #include<rhendb/interim_tuple_store.h>
 #include<rhendb/fetched_table.h>
+#include<rhendb/fetched_index.h>
 #include<rhendb/transaction.h>
 
 #include<tuplestore/tuple_def.h>
