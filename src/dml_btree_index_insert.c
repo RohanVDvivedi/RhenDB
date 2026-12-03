@@ -287,6 +287,8 @@ uint64_t dml_btree_index_insert(
 		{
 			const data_type_info* src_dti;
 			datum src;
+			// the projected key for attribute i lives at projection position (1 + i)
+			// ([partition_id@0, key_0@1 .. key_{n-1}@n, tuple_pointer@(n+1)]).
 			if(!get_value_from_element_from_tuple(&src, &src_dti, proj_def, STATIC_POSITION(1 + i), t) || is_datum_NULL(&src))
 				continue;
 
@@ -388,11 +390,18 @@ uint64_t dml_btree_index_insert(
 			}
 		}
 
-		if(!set_element_in_tuple_from_tuple(&(findx->index_record_def), STATIC_POSITION(1), index_record, proj_def, STATIC_POSITION(1 + findx->attributes_count), t, UINT32_MAX))
+		// the tuple_pointer is a composite; read it out as a datum and set it (set_element_in_tuple_from_tuple
+		// silently zeroes the composite, which would break every subsequent pointer_lookup).
 		{
-			free(t);
-			(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
-			goto DONE;
+			datum tptr_src;
+			const data_type_info* tptr_dti;
+			if(!get_value_from_element_from_tuple(&tptr_src, &tptr_dti, proj_def, STATIC_POSITION(1 + findx->attributes_count), t)
+				|| !set_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(1), index_record, &tptr_src, UINT32_MAX))
+			{
+				free(t);
+				(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
+				goto DONE;
+			}
 		}
 
 		free(t);
