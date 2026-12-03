@@ -273,6 +273,9 @@ uint64_t dml_btree_index_insert(
 		}
 
 		init_tuple(&(findx->index_record_def), index_record);
+
+		set_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(0), index_record, EMPTY_DATUM, UINT32_MAX);
+
 		for(uint64_t i = 0; i < findx->attributes_count; i++)
 			set_element_in_tuple_from_tuple(&(findx->index_record_def), STATIC_POSITION(0, i), index_record, proj_def, STATIC_POSITION(1 + i), t, UINT32_MAX);
 
