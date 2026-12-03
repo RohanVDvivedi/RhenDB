@@ -1,7 +1,5 @@
 PICKED TASKS
 
- * implement dml_btree_index_insert
-
  * index_nested_loop_join
  * index_nested_loop_semi_join
    * must start a simple index look up as a sub query sub query and check for existence (using pointer lookup) and right side lookup join based on the index
