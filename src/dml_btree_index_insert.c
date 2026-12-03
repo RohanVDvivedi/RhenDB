@@ -396,7 +396,8 @@ uint64_t dml_btree_index_insert(
 			datum tptr_src;
 			const data_type_info* tptr_dti;
 			if(!get_value_from_element_from_tuple(&tptr_src, &tptr_dti, proj_def, STATIC_POSITION(1 + findx->attributes_count), t)
-				|| !set_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(1), index_record, &tptr_src, UINT32_MAX))
+				|| is_datum_NULL(&tptr_src)
+				|| !set_element_in_tuple(&(findx->index_record_def), STATIC_POSITION(1), index_record, &tptr_src, UINT32_MAX)) // tuple pointer must never be NULL and the dti of the projected element may be nullable, hence the juggling
 			{
 				free(t);
 				(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
