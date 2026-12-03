@@ -2146,77 +2146,91 @@ static data_type_info* get_tuple_data_type_info_from_attributes(catalog_manager*
 
 static data_type_info* get_data_type_info_for_rhendb_attribute(catalog_manager* catmgr_p, const mvcc_snapshot* ss_p, rhendb_attribute attr, const void* min_tx_id, int* abort_error)
 {
+	data_type_info* dti_p = NULL;
+
 	switch(attr.base_type)
 	{
 		case RHENDB_BIT_FIELD :
 		{
 			if(0 < attr.size && attr.size <= 64)
-				return BIT_FIELD_NULLABLE[attr.size];
-			return NULL;
+				dti_p = BIT_FIELD_NULLABLE[attr.size];
+			break;
 		}
 
 		case RHENDB_UINT :
 		{
 			if(0 < attr.size && attr.size <= 8)
-				return UINT_NULLABLE[attr.size];
+				dti_p = UINT_NULLABLE[attr.size];
 			else if(0 < attr.size && attr.size <= 32)
-				return LARGE_UINT_NULLABLE[attr.size];
-			return NULL;
+				dti_p = LARGE_UINT_NULLABLE[attr.size];
+			break;
 		}
 
 		case RHENDB_INT :
 		{
 			if(0 < attr.size && attr.size <= 8)
-				return INT_NULLABLE[attr.size];
+				dti_p = INT_NULLABLE[attr.size];
 			else if(0 < attr.size && attr.size <= 32)
-				return LARGE_INT_NULLABLE[attr.size];
-			return NULL;
+				dti_p = LARGE_INT_NULLABLE[attr.size];
+			break;
 		}
 
 		case RHENDB_FLOAT :
 		{
 			if(attr.size == sizeof(float))
-				return FLOAT_float_NULLABLE;
+				dti_p = FLOAT_float_NULLABLE;
 			else if(attr.size == sizeof(double))
-				return FLOAT_double_NULLABLE;
-			return NULL;
+				dti_p = FLOAT_double_NULLABLE;
+			break;
 		}
 
 		case RHENDB_STRING :
 		{
-			data_type_info* dti_p = get_text_inline_type_info(attr.size);
-			finalize_type_info(dti_p);
-			return dti_p;
+			dti_p = get_text_inline_type_info(attr.size);
+			break;
 		}
 
 		case RHENDB_BINARY :
 		{
-			data_type_info* dti_p = get_blob_inline_type_info(attr.size);
-			finalize_type_info(dti_p);
-			return dti_p;
+			dti_p = get_blob_inline_type_info(attr.size);
+			break;
 		}
 
 		case RHENDB_NUMBER :
 		{
-			data_type_info* dti_p = get_numeric_inline_type_info(attr.size);
-			finalize_type_info(dti_p);
-			return dti_p;
+			dti_p = get_numeric_inline_type_info(attr.size);
+			break;
 		}
 
 		case RHENDB_TEXT :
-			return catmgr_p->union_text_type_info; break;
+		{
+			dti_p = catmgr_p->union_text_type_info;
+			break;
+		}
 
 		case RHENDB_BLOB :
-			return catmgr_p->union_blob_type_info; break;
+		{
+			dti_p = catmgr_p->union_blob_type_info;
+			break;
+		}
 
 		case RHENDB_NUMERIC :
-			return catmgr_p->union_numeric_type_info; break;
+		{
+			dti_p = catmgr_p->union_numeric_type_info;
+			break;
+		}
 
 		case RHENDB_JSONB :
-			return catmgr_p->union_jsonb_type_info; break;
+		{
+			dti_p = catmgr_p->union_jsonb_type_info;
+			break;
+		}
 	}
 
-	return NULL;
+	// we need this finalize but no-where else, we only need it for the attributes, not the tuples constructed from it as they are sized by page size
+	finalize_type_info(dti_p);
+
+	return dti_p;
 }
 
 // build a tuple data_type_info from the attributes owned by owner_id, materializing each attribute's type via
