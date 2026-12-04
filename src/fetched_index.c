@@ -242,3 +242,145 @@ void destroy_index_scan_output_tuple_def(tuple_def* output_tuple_def, int output
 	free(output_tuple_def->type_info);
 	free(output_tuple_def);
 }
+
+int can_make_key_tuple_for_fetched_index(const fetched_index* findx, const tuple_def* src_def, positional_accessor* src_key_pos, uint32_t concerned_key_element_count)
+{
+	if(concerned_key_element_count > findx->attributes_count)
+		return 0;
+
+	tuple_def* key_def = (findx->index_info.access_method == RHENDB_BTREE) ? findx->bpttd.key_def : findx->httd.key_def;
+
+	for(uint32_t i = 0; i < concerned_key_element_count; i++)
+	{
+		const data_type_info* src_dti = get_type_info_for_element_from_data_type_info(src_def->type_info, src_key_pos[i]);
+
+		const data_type_info* dest_dti = get_type_info_for_element_from_data_type_info(key_def->type_info, STATIC_POSITION(i));
+
+		if(is_primitive_numeral_type_info(dest_dti) && is_primitive_numeral_type_info(src_dti))
+			continue;
+		else if(is_text_type_info(dest_dti) && is_text_type_info(src_dti))
+			continue;
+		else if(is_blob_type_info(dest_dti) && is_blob_type_info(src_dti))
+			continue;
+		else if(is_numeric_type_info(dest_dti) && is_numeric_type_info(src_dti))
+			continue;
+		else
+			return 0;
+	}
+
+	return 1;
+}
+
+#include<rhendb/util_materialization.h>
+
+void* make_key_tuple_for_fetched_index(const fetched_index* findx, const void* src_tuple, const tuple_def* src_def, positional_accessor* src_key_pos, uint32_t concerned_key_element_count, transaction* tx)
+{
+	rage_engine* engine = &(tx->rdb->persistent_acid_rage_engine);
+
+	tuple_def* key_def = (findx->index_info.access_method == RHENDB_BTREE) ? findx->bpttd.key_def : findx->httd.key_def;
+
+	void* key_tuple = malloc(get_maximum_tuple_size(key_def));
+
+	init_tuple(key_def, key_tuple);
+
+	for(uint32_t i = 0; i < concerned_key_element_count; i++)
+	{
+		const data_type_info* src_dti;
+		datum src;
+		if(!get_value_from_element_from_tuple(&src, &src_dti, src_def, src_key_pos[i], src_tuple) || is_datum_NULL(&src))
+			continue;
+
+		if(is_primitive_numeral_type_info(src_dti))
+		{
+			if(!set_element_in_tuple_from_tuple(key_def, STATIC_POSITION(i), key_tuple, src_def, src_key_pos[i], src_tuple, UINT32_MAX))
+			{
+				free(key_tuple);
+				return 0;
+			}
+		}
+		else if(is_text_type_info(src_dti) || is_blob_type_info(src_dti))
+		{
+			if(!set_element_in_tuple(key_def, STATIC_POSITION(i), key_tuple, EMPTY_DATUM, UINT32_MAX))
+			{
+				free(key_tuple);
+				return 0;
+			}
+			uint32_t limit_bytes = get_max_size_increment_allowed_for_element_in_tuple(key_def, STATIC_POSITION(i), key_tuple) + 1;
+
+			uint32_t length = 0, capacity = 0; int materialization_error = 0;
+			char* bytes = materialize_tbj(src, src_dti, tx, &length, &capacity, limit_bytes, &materialization_error);
+			if(materialization_error)
+			{
+				free(key_tuple);
+				return 0;
+			}
+
+			if(!set_element_in_tuple(key_def, STATIC_POSITION(i), key_tuple, &((datum){.string_or_binary_value = bytes, .string_or_binary_size = length}), UINT32_MAX))
+			{
+				if(capacity > 0)
+					free(bytes);
+				free(key_tuple);
+				return 0;
+			}
+
+			if(capacity > 0)
+				free(bytes);
+		}
+		else if(is_numeric_type_info(src_dti))
+		{
+			if(!set_element_in_tuple(key_def, STATIC_POSITION(i), key_tuple, EMPTY_DATUM, UINT32_MAX))
+			{
+				free(key_tuple);
+				return 0;
+			}
+			uint32_t limit_digits = (get_max_size_increment_allowed_for_element_in_tuple(key_def, STATIC_POSITION(i), key_tuple) / BYTES_PER_NUMERIC_DIGIT) + 1;
+
+			int materialization_error = 0;
+			materialized_numeric m = materialize_numeric1(src, src_dti, tx, limit_digits, &materialization_error);
+			if(materialization_error)
+			{
+				free(key_tuple);
+				return 0;
+			}
+
+			numeric_sign_bits sign_bits; int16_t exponent;
+			get_sign_bits_and_exponent_for_materialized_numeric(&m, &sign_bits, &exponent);
+			set_sign_bits_and_exponent_for_numeric(sign_bits, exponent, key_tuple, key_def, STATIC_POSITION(i));
+
+			uint32_t digit_count = get_digits_count_for_materialized_numeric(&m);
+			if(digit_count > 0)
+			{
+				int abort_error = 0;
+				digit_write_iterator* it = get_new_digit_write_iterator(key_tuple, key_def, STATIC_POSITION(i), 0 /* not needed */, get_NULL_tuple_pointer(&(engine->pam_p->pas)), digit_count, &(engine->bstd), engine->pam_p, engine->pmm_p);
+				uint32_t digits_written = 0;
+				while(digits_written < digit_count)
+				{
+					cy_uint next_digits_count = 0;
+					const uint64_t* next_digits = peek_all_contiguous_from_front_in_digits_list(&(m.digits), digits_written, &next_digits_count);
+
+					uint32_t wrote = append_to_digit_write_iterator(it, next_digits, next_digits_count, NULL, NULL, &abort_error);
+					if(wrote < next_digits_count)
+						break;
+					digits_written += wrote;
+				}
+				delete_digit_write_iterator(it, NULL, &abort_error);
+
+				if(digits_written < digit_count)
+				{
+					deinitialize_materialized_numeric(&m);
+					free(key_tuple);
+					return 0;
+				}
+			}
+
+			deinitialize_materialized_numeric(&m);
+		}
+		else // this would never happen if the can_make_key_tuple_for_fetched_index() as ensured to be true before calling this function
+		{
+			exit(-1);
+		}
+	}
+
+	key_tuple = realloc(key_tuple, get_tuple_size(key_def, key_tuple));
+	return key_tuple;
+}
