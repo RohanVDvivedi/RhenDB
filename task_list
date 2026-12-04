@@ -1,5 +1,7 @@
 PICKED TASKS
 
+ * rewrite completely in-memory dstring concat based version for the string aggregation and see result benchmarks get better
+
  * parameterized_nested_loop_join
  * parameterized_nested_loop_semi_join
    * make local expression_evaluator context
