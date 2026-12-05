@@ -2063,7 +2063,7 @@ void destroy_query_plan_descriptor(query_plan_desc* qpd)
 		return;
 
 	// undo the insertion of every operator descriptor, most-recent first, until the stack is empty
-	while(delete_most_recent_operator_descriptor(qpd));
+	while(destroy_most_recently_inserted_operator_descriptor(qpd));
 
 	deinitialize_arraylist(&(qpd->operator_descriptors));
 
