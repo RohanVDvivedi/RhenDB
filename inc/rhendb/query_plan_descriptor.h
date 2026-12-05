@@ -439,6 +439,8 @@ operator_desc* insert_pointer_lookup_operator_descriptor(query_plan_desc* qpd, o
 
 operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd, const fetched_index* findx, uint64_t* partition_indices, uint64_t partition_indices_count, btree_index_conditional conditions, int output_flags);
 
+int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd);
+
 void destroy_query_plan_descriptor(query_plan_desc* qpd);
 
 #endif

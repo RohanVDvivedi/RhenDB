@@ -1761,15 +1761,17 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 // destroy : free everything the descriptor owns, like each operator's free_resources() does
 // ---------------------------------------------------------------------------------------------------
 
-void destroy_query_plan_descriptor(query_plan_desc* qpd)
+int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 {
 	if(qpd == NULL)
-		return;
+		return 0;
 
 	uint64_t count = get_element_count_arraylist(&(qpd->operator_descriptors));
-	for(uint64_t i = 0; i < count; i++)
+	if(count == 0)
+		return 0;
+
 	{
-		operator_desc* d = (operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), i);
+		operator_desc* d = (operator_desc*) get_back_of_arraylist(&(qpd->operator_descriptors));
 
 		tuple_def* output_tuple_def = (tuple_def*) d->output_tuple_def;
 
@@ -1896,6 +1898,78 @@ void destroy_query_plan_descriptor(query_plan_desc* qpd)
 				break;
 		}
 
+		// undo the consumers_count increments this operator descriptor's insert made on its input operator descriptor(s).
+		// deleting most-recent-first guarantees every input descriptor still exists (inputs always have a lower index).
+		// NOTE : this reads the cloned input-index arrays, so it must run before they are freed below.
+		switch(d->type)
+		{
+			case OP_IDENTITY :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.identity.input_operator_index))->consumers_count--;
+				break;
+			case OP_ROW_RENAME :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.row_rename.input_operator_index))->consumers_count--;
+				break;
+			case OP_OFFSET_LIMIT :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.offset_limit.input_operator_index))->consumers_count--;
+				break;
+			case OP_SELECTION :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.selection.input_operator_index))->consumers_count--;
+				break;
+			case OP_PROJECTION :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.projection.input_operator_index))->consumers_count--;
+				break;
+			case OP_SIMPLE_AGGREGATION :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.simple_aggregation.input_operator_index))->consumers_count--;
+				break;
+			case OP_SORT :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.sort.input_operator_index))->consumers_count--;
+				break;
+			case OP_SORTED_AGGREGATION :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.sorted_aggregation.input_operator_index))->consumers_count--;
+				break;
+			case OP_HASH_AGGREGATION :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_aggregation.input_operator_index))->consumers_count--;
+				break;
+			case OP_POINTER_LOOKUP :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.pointer_lookup.input_operator_index))->consumers_count--;
+				break;
+			case OP_BLOCK_NESTED_LOOP_JOIN :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.block_nested_loop_join.left_input_operator_index))->consumers_count--;
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.block_nested_loop_join.right_input_operator_index))->consumers_count--;
+				break;
+			case OP_SORT_MERGE_JOIN :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.sort_merge_join.left_input_operator_index))->consumers_count--;
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.sort_merge_join.right_input_operator_index))->consumers_count--;
+				break;
+			case OP_HASH_JOIN :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_join.left_input_operator_index))->consumers_count--;
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_join.right_input_operator_index))->consumers_count--;
+				break;
+			case OP_BLOCK_NESTED_LOOP_SEMI_JOIN :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.block_nested_loop_semi_join.left_input_operator_index))->consumers_count--;
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.block_nested_loop_semi_join.right_input_operator_index))->consumers_count--;
+				break;
+			case OP_SORT_MERGE_SEMI_JOIN :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.sort_merge_semi_join.left_input_operator_index))->consumers_count--;
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.sort_merge_semi_join.right_input_operator_index))->consumers_count--;
+				break;
+			case OP_HASH_SEMI_JOIN :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_semi_join.left_input_operator_index))->consumers_count--;
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_semi_join.right_input_operator_index))->consumers_count--;
+				break;
+			case OP_UNION :
+				for(uint64_t k = 0; k < d->params.union_op.input_operators_count; k++)
+					((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.union_op.input_operator_indices[k]))->consumers_count--;
+				break;
+			case OP_MERGE_SORTED_INPUTS :
+				for(uint64_t k = 0; k < d->params.merge_sorted_inputs.input_operators_count; k++)
+					((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.merge_sorted_inputs.input_operator_indices[k]))->consumers_count--;
+				break;
+			// leaf operators (constant_dataset, generator, stream_input, scan, btree_index_scan) consume from no input
+			default :
+				break;
+		}
+
 		// delete the aggregate_functions, as free_resources() does
 		// NOTE : a query_plan built from this descriptor also destroys these on its own teardown; reconciling
 		// that double ownership (so a descriptor can be re-create()d after a run) is the "deal with it later" item.
@@ -1964,7 +2038,32 @@ void destroy_query_plan_descriptor(query_plan_desc* qpd)
 		}
 
 		free(d);
+
+		// pop it off the stack only now that d is fully destroyed. do not shrink the arraylist's storage;
+		// leave it as it is even if it becomes empty. then reset the descriptor's output_tuple_def to that
+		// of the new most-recent operator (or NULL if none remain), undoing the insert's output_tuple_def set.
+		pop_back_from_arraylist(&(qpd->operator_descriptors));
+
+		if(get_element_count_arraylist(&(qpd->operator_descriptors)) > 0)
+			qpd->output_tuple_def = ((const operator_desc*) get_back_of_arraylist(&(qpd->operator_descriptors)))->output_tuple_def;
+		else
+			qpd->output_tuple_def = NULL;
 	}
+
+	return 1;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// destroy : free everything the descriptor owns, like each operator's free_resources() does
+// ---------------------------------------------------------------------------------------------------
+
+void destroy_query_plan_descriptor(query_plan_desc* qpd)
+{
+	if(qpd == NULL)
+		return;
+
+	// undo the insertion of every operator descriptor, most-recent first, until the stack is empty
+	while(delete_most_recent_operator_descriptor(qpd));
 
 	deinitialize_arraylist(&(qpd->operator_descriptors));
 
