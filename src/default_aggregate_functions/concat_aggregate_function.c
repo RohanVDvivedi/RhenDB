@@ -141,7 +141,11 @@ static void destroy_state(const aggregate_function* af_p, void** state_p)
 
 static void destroy_aggregate_function(aggregate_function* af_p)
 {
-	free((void*)(af_p->context_p));
+	const concat_context* cc = af_p->context_p;
+	deinit_dstring((dstring*)(&(cc->prefix)));
+	deinit_dstring((dstring*)(&(cc->delimeter)));
+	deinit_dstring((dstring*)(&(cc->suffix)));
+	free((void*)cc);
 	free(af_p);
 }
 
@@ -158,9 +162,12 @@ aggregate_function* get_concat_aggregate_function(transaction* tx, const data_ty
 	// context stores persistent_rage_engine here, for this aggregate function
 	af_p->context_p = malloc(sizeof(concat_context));
 	((concat_context*)(af_p->context_p))->tx = tx;
-	((concat_context*)(af_p->context_p))->prefix = get_dstring_pointing_to_dstring(&prefix);
-	((concat_context*)(af_p->context_p))->delimeter = get_dstring_pointing_to_dstring(&delimeter);
-	((concat_context*)(af_p->context_p))->suffix = get_dstring_pointing_to_dstring(&suffix);
+	if(!init_copy_dstring(&(((concat_context*)(af_p->context_p))->prefix), &prefix))
+		exit(-1);
+	if(!init_copy_dstring(&(((concat_context*)(af_p->context_p))->delimeter), &delimeter))
+		exit(-1);
+	if(!init_copy_dstring(&(((concat_context*)(af_p->context_p))->suffix), &suffix))
+		exit(-1);
 
 	af_p->process_input = process_input;
 
