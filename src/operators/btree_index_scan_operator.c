@@ -69,7 +69,7 @@ static void go_next_partition_index(operator* o)
 	this_state->partition_index_holder++;
 }
 
-static void* build_output_tuple(operator* o, rage_engine* engine, const void* index_record)
+static void* build_output_tuple(operator* o, const void* index_record)
 {
 	return project_to_index_scan_output_tuple_def(o->self_query_plan->desc->curr_tx->rdb, o->desc->output_tuple_def, o->desc->params.btree_index_scan.findx, get_current_partition_index(o), index_record, o->desc->params.btree_index_scan.output_flags);
 }
@@ -214,7 +214,7 @@ static void* next_tuple(operator* o, int* error_code)
 		}
 
 		// this tuple is right to be output-ed, so build it
-		void* output_tuple = build_output_tuple(o, engine, curr_index_record);
+		void* output_tuple = build_output_tuple(o, curr_index_record);
 
 		// pick the right direction and go next
 		int went_next = this_state->is_forward_running_iterator ? next_bplus_tree_iterator(this_state->bpi_p, NULL, &abort_error) : prev_bplus_tree_iterator(this_state->bpi_p, NULL, &abort_error);
@@ -295,30 +295,25 @@ static void* make_lookup_key(const fetched_index* findx, const void* src_tuple, 
 		if(is_primitive_numeral_type_info(src_dti))
 		{
 			if(!set_element_in_tuple_from_tuple(key_def, STATIC_POSITION(i), key_tuple, src_def, src_key_pos[i], src_tuple, UINT32_MAX))
-			{
 				exit(-1); // this is not possible
-			}
 		}
 		else if(is_text_type_info(src_dti) || is_blob_type_info(src_dti))
 		{
 			if(!set_element_in_tuple(key_def, STATIC_POSITION(i), key_tuple, EMPTY_DATUM, UINT32_MAX))
 			{
-				free(key_tuple);
-				return 0;
+				(*is_lookup_key_prefixed) = 1;
+				(*lookup_key_element_count) = (i);
+				break;
 			}
 			uint32_t limit_bytes = get_max_size_increment_allowed_for_element_in_tuple(key_def, STATIC_POSITION(i), key_tuple);
 
 			uint32_t length = 0, capacity = 0; int materialization_error = 0;
 			char* bytes = materialize_tbj(src, src_dti, tx, &length, &capacity, limit_bytes + 1, &materialization_error);
 			if(materialization_error)
-			{
 				exit(-1); // this is not possible
-			}
 
 			if(!set_element_in_tuple(key_def, STATIC_POSITION(i), key_tuple, &((datum){.string_or_binary_value = bytes, .string_or_binary_size = min(length, limit_bytes)}), UINT32_MAX))
-			{
 				exit(-1); // this is not possible
-			}
 
 			if(capacity > 0)
 				free(bytes);
@@ -334,18 +329,16 @@ static void* make_lookup_key(const fetched_index* findx, const void* src_tuple, 
 		{
 			if(!set_element_in_tuple(key_def, STATIC_POSITION(i), key_tuple, EMPTY_DATUM, UINT32_MAX))
 			{
-				free(key_tuple);
-				return 0;
+				(*is_lookup_key_prefixed) = 1;
+				(*lookup_key_element_count) = (i);
+				break;
 			}
 			uint32_t limit_digits = (get_max_size_increment_allowed_for_element_in_tuple(key_def, STATIC_POSITION(i), key_tuple) / BYTES_PER_NUMERIC_DIGIT);
 
 			int materialization_error = 0;
 			materialized_numeric m = materialize_numeric1(src, src_dti, tx, limit_digits+1, &materialization_error);
 			if(materialization_error)
-			{
-				free(key_tuple);
-				return 0;
-			}
+				exit(-1); // this is not possible
 
 			numeric_sign_bits sign_bits; int16_t exponent;
 			get_sign_bits_and_exponent_for_materialized_numeric(&m, &sign_bits, &exponent);
@@ -382,9 +375,7 @@ static void* make_lookup_key(const fetched_index* findx, const void* src_tuple, 
 			deinitialize_materialized_numeric(&m);
 		}
 		else // this would never happen if the can_make_key_tuple_for_fetched_index() as ensured to be true before calling this function
-		{
 			exit(-1);
-		}
 	}
 
 	key_tuple = realloc(key_tuple, get_tuple_size(key_def, key_tuple));
@@ -405,6 +396,7 @@ void open_btree_index_scan_operator(operator* o)
 
 	this_state->lookup_key = NULL;
 	this_state->lookup_key_fpos = o->desc->params.btree_index_scan.conditions.start_fpos;
+	this_state->lookup_key_element_count = 0;
 
 	this_state->start_from_keys = NULL;
 	this_state->start_from_key_dtis = NULL;
