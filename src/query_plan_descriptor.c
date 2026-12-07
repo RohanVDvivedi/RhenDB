@@ -1743,6 +1743,11 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 				printf("start_from_key definitions absent for btree_index_scan_operator_descriptor\n");
 				return NULL;
 			}
+			if(!can_make_key_tuple_for_fetched_index(findx, conditions.start_from_key_def, conditions.start_from_key_pos, conditions.start_from_key_element_count))
+			{
+				printf("last_until_key definitions incompatible for btree_index_scan_operator_descriptor\n");
+				return NULL;
+			}
 		}
 
 		if(conditions.last_fpos != MIN && conditions.last_fpos != MAX)
@@ -1760,6 +1765,11 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 			if(conditions.last_until_key_pos == NULL || conditions.last_until_key_def == NULL)
 			{
 				printf("last_until_key definitions absent for btree_index_scan_operator_descriptor\n");
+				return NULL;
+			}
+			if(!can_make_key_tuple_for_fetched_index(findx, conditions.last_until_key_def, conditions.last_until_key_pos, conditions.last_until_key_element_count))
+			{
+				printf("last_until_key definitions incompatible for btree_index_scan_operator_descriptor\n");
 				return NULL;
 			}
 		}
