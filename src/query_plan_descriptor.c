@@ -1681,12 +1681,6 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 
 	// validate conditionals
 	{
-		if(conditions.concerned_key_element_count > findx->attributes_count)
-		{
-			printf("too high concerned_key_element_count for btree_index_scan_operator_descriptor\n");
-			return NULL;
-		}
-
 		switch(conditions.start_fpos)
 		{
 			case MIN :
@@ -1732,20 +1726,46 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 			}
 		}
 
-		if(conditions.start_fpos != MIN && conditions.start_fpos != MAX && conditions.start_from_key == NULL)
+		if(conditions.start_fpos != MIN && conditions.start_fpos != MAX)
 		{
-			printf("start_from_key missing for btree_index_scan_operator_descriptor\n");
-			return NULL;
+			if(conditions.start_from_key_tuple == NULL)
+			{
+				printf("start_from_key missing for btree_index_scan_operator_descriptor\n");
+				return NULL;
+			}
+			if(conditions.start_from_key_element_count > findx->attributes_count)
+			{
+				printf("too high start_from_key_element_count for btree_index_scan_operator_descriptor\n");
+				return NULL;
+			}
+			if(conditions.start_from_key_pos == NULL || conditions.start_from_key_def == NULL)
+			{
+				printf("start_from_key definitions absent for btree_index_scan_operator_descriptor\n");
+				return NULL;
+			}
 		}
 
-		if(conditions.last_fpos != MIN && conditions.last_fpos != MAX && conditions.last_until_key == NULL)
+		if(conditions.last_fpos != MIN && conditions.last_fpos != MAX)
 		{
-			printf("last_until_key missing for btree_index_scan_operator_descriptor\n");
-			return NULL;
+			if(conditions.last_until_key_tuple == NULL)
+			{
+				printf("last_until_key missing for btree_index_scan_operator_descriptor\n");
+				return NULL;
+			}
+			if(conditions.last_until_key_element_count > findx->attributes_count)
+			{
+				printf("too high last_until_key_element_count for btree_index_scan_operator_descriptor\n");
+				return NULL;
+			}
+			if(conditions.last_until_key_pos == NULL || conditions.last_until_key_def == NULL)
+			{
+				printf("last_until_key definitions absent for btree_index_scan_operator_descriptor\n");
+				return NULL;
+			}
 		}
 	}
 
-	operator_resource_counter result = {.buffer_counter = 2, .thread_counter = 1};
+	operator_resource_counter result = {.buffer_counter = 2 + 2 /* 2 buffers for index iterator and 2 or the start_from_key and last_until_key comparisons*/, .thread_counter = 1};
 
 	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_BTREE_INDEX_SCAN);
 	d->params.btree_index_scan = (btree_index_scan_operator_params){findx, deep_clone_uint64_array(partition_indices, partition_indices_count), partition_indices_count, conditions, output_flags};

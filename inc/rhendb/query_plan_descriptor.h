@@ -260,16 +260,20 @@ struct btree_index_conditional
 {
 	// keys can be NULL for MIN and MAX tuples
 
-	void* start_from_key; // borrowed
+	void* start_from_key_tuple;
+	const tuple_def* start_from_key_def;
+	positional_accessor* start_from_key_pos;
+	uint32_t start_from_key_element_count;
 	find_position start_fpos;
 
-	void* last_until_key; // borrowed
+	void* last_until_key_tuple; // borrowed
+	const tuple_def* last_until_key_def;
+	positional_accessor* last_until_key_pos;
+	uint32_t last_until_key_element_count;
 	find_position last_fpos;
 
 	// note: wrong compare result for the start_from_key and last_until_key may result in no output tuples
 	// it does backward scan also, if the keys and their fpos are reversed
-
-	uint32_t concerned_key_element_count; // ideally same as or lesser than findx->attributes_count
 };
 
 typedef struct btree_index_scan_operator_params btree_index_scan_operator_params;
