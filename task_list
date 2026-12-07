@@ -1,12 +1,5 @@
 PICKED TASKS
 
- * index_scan to take in concerned_key_element_count for both start and last key tuples
- * take input tuple containing keys and not the keys constructed and even separate key element_ids and tuple_defs
-   * for start pos construct a prefix key
-   * if prefix key is being used then add a check to compare with the original start pos
-
- * instead of parameterized nested loop implemente index nested loop where constructor constructs the index nested loop operator using a query template
-
  * parameterized_nested_loop_join
  * parameterized_nested_loop_semi_join
    * make local expression_evaluator context
