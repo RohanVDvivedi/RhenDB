@@ -94,6 +94,13 @@ struct selection_operator_params
 	sql_expression* expr;
 };
 
+typedef struct cardinality_multiplier_operator_params cardinality_multiplier_operator_params;
+struct cardinality_multiplier_operator_params
+{
+	uint64_t input_operator_index;
+	positional_accessor* card_mul_pos;
+};
+
 typedef struct projection_operator_params projection_operator_params;
 struct projection_operator_params
 {
@@ -309,6 +316,7 @@ enum operator_descriptor_type
 	OP_OFFSET_LIMIT,
 
 	OP_SELECTION,
+	OP_CARDINALITY_MULTIPLIER,
 	OP_PROJECTION,
 	OP_SCALAR_PROJECTION,
 
@@ -356,6 +364,7 @@ struct operator_desc
 		offset_limit_operator_params                  offset_limit;
 
 		selection_operator_params                     selection;
+		cardinality_multiplier_operator_params        cardinality_multiplier;
 		projection_operator_params                    projection;
 		scalar_projection_operator_params             scalar_projection;
 
@@ -425,6 +434,7 @@ operator_desc* insert_row_rename_operator_descriptor(query_plan_desc* qpd, opera
 operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, tuples_down_counter offset_counter, tuples_down_counter limit_counter);
 
 operator_desc* insert_selection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, sql_expression* expr);
+operator_desc* insert_cardinality_multiplier_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* card_mul_pos);
 operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const char* output_name, projection_description* projection_descriptions, uint32_t projection_descriptions_count);
 operator_desc* insert_scalar_projection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* scalar_pos);
 

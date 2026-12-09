@@ -513,6 +513,63 @@ operator_desc* insert_selection_operator_descriptor(query_plan_desc* qpd, operat
 	return d;
 }
 
+operator_desc* insert_cardinality_multiplier_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* card_mul_pos)
+{
+	if(input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, input_operator_desc))
+	{
+		printf("input_operator_desc invalid for cardinality_multiplier_operator_descriptor\n");
+		return NULL;
+	}
+
+	if(input_operator_desc->consumers_count > 0)
+	{
+		printf("an input_operator_desc already has a consumer for cardinality_multiplier_operator_descriptor\n");
+		return NULL;
+	}
+
+	const tuple_def* input_tuple_def = input_operator_desc->output_tuple_def;
+	if(input_tuple_def == NULL)
+	{
+		printf("input operator descriptor has no output_tuple_def for cardinality_multiplier_operator_descriptor\n");
+		return NULL;
+	}
+
+	data_type_info* card_dti = (data_type_info*) get_type_info_for_element_from_tuple_def(input_tuple_def, *card_mul_pos);
+	if(card_dti == NULL)
+	{
+		printf("input operator descriptor has no data_type_info for card_mul_pos for cardinality_multiplier_operator_descriptor\n");
+		return NULL;
+	}
+	switch(card_dti->type)
+	{
+		case BIT_FIELD :
+		case UINT :
+		case INT :
+		case LARGE_UINT:
+		case LARGE_INT:
+			break;
+		default :
+		{
+			printf("input operator descriptor has non-integral data_type_info for card_mul_pos for cardinality_multiplier_operator_descriptor\n");
+			return NULL;
+		}
+	}
+
+	operator_resource_counter result = {};
+
+	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_CARDINALITY_MULTIPLIER);
+	d->params.cardinality_multiplier = (cardinality_multiplier_operator_params){input_operator_desc->index, deep_clone_positional_accessors(card_mul_pos, 1)};
+	d->output_tuple_def = input_tuple_def;
+	d->resource_counter = result;
+	d->expr_eval_context = NULL;
+
+	input_operator_desc->consumers_count++;
+
+	qpd->output_tuple_def = d->output_tuple_def;
+
+	return d;
+}
+
 operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, tuples_down_counter result_counter, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, const compare_direction* key_compare_direction, uint32_t N_way_sort, uint64_t min_run_size)
 {
 	if(input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, input_operator_desc))

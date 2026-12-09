@@ -21,6 +21,7 @@ void open_offset_limit_operator(operator* o);
 //-------------------------------------
 
 void open_selection_operator(operator* o);
+void open_cardinality_multiplier_operator(operator* o);
 void open_projection_operator(operator* o);
 void open_scalar_projection_operator(operator* o);
 
