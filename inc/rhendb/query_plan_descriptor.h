@@ -99,8 +99,15 @@ struct projection_operator_params
 {
 	uint64_t input_operator_index;
 	char* output_name;
-	projection_description* projection_descriptions; // borrowed
+	projection_description* projection_descriptions;
 	uint32_t projection_descriptions_count;
+};
+
+typedef struct scalar_projection_operator_params scalar_projection_operator_params;
+struct scalar_projection_operator_params
+{
+	uint64_t input_operator_index;
+	positional_accessor* scalar_pos;
 };
 
 typedef struct union_operator_params union_operator_params;
@@ -303,6 +310,7 @@ enum operator_descriptor_type
 
 	OP_SELECTION,
 	OP_PROJECTION,
+	OP_SCALAR_PROJECTION,
 
 	OP_UNION,
 	OP_MERGE_SORTED_INPUTS,
@@ -349,6 +357,7 @@ struct operator_desc
 
 		selection_operator_params                     selection;
 		projection_operator_params                    projection;
+		scalar_projection_operator_params             scalar_projection;
 
 		union_operator_params                         union_op;
 		merge_sorted_inputs_operator_params           merge_sorted_inputs;
@@ -417,6 +426,7 @@ operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, ope
 
 operator_desc* insert_selection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, sql_expression* expr);
 operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const char* output_name, projection_description* projection_descriptions, uint32_t projection_descriptions_count);
+operator_desc* insert_scalar_projection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* scalar_pos);
 
 operator_desc* insert_union_operator_descriptor(query_plan_desc* qpd, operator_desc** input_operator_descs, uint64_t input_operators_count);
 operator_desc* insert_merge_sorted_inputs_operator_descriptor(query_plan_desc* qpd, operator_desc** input_operator_descs, uint64_t input_operators_count, uint32_t key_element_count, const positional_accessor* key_element_ids, const compare_direction* key_compare_direction);

@@ -135,6 +135,9 @@ query_plan* get_new_query_plan(const query_plan_desc* desc)
 			case OP_PROJECTION :
 				open_projection_operator(o);
 				break;
+			case OP_SCALAR_PROJECTION :
+				open_scalar_projection_operator(o);
+				break;
 
 			case OP_UNION :
 				open_union_operator(o);

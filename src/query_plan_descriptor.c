@@ -689,6 +689,57 @@ operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, opera
 	return d;
 }
 
+operator_desc* insert_scalar_projection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* scalar_pos)
+{
+	if(input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, input_operator_desc))
+	{
+		printf("input_operator_desc invalid for scalar_projection_operator_descriptor\n");
+		return NULL;
+	}
+
+	if(input_operator_desc->consumers_count > 0)
+	{
+		printf("an input_operator_desc already has a consumer for scalar_projection_operator_descriptor\n");
+		return NULL;
+	}
+
+	if(scalar_pos == NULL)
+	{
+		printf("scalar_pos can not be NULL for scalar_projection_operator_descriptor\n");
+		return NULL;
+	}
+
+	const tuple_def* input_tuple_def = input_operator_desc->output_tuple_def;
+	if(input_tuple_def == NULL)
+	{
+		printf("input operator descriptor has no output_tuple_def for scalar_projection_operator_descriptor\n");
+		return NULL;
+	}
+
+	operator_resource_counter result = {};
+
+	data_type_info* output_dti = (data_type_info*) get_type_info_for_element_from_tuple_def(input_tuple_def, *scalar_pos);
+	if(output_dti == NULL)
+	{
+		printf("input operator descriptor has no scalar as scalar_pos for scalar_projection_operator_descriptor\n");
+		return NULL;
+	}
+	tuple_def* output_tuple_def = malloc(sizeof(tuple_def));
+	initialize_tuple_def(output_tuple_def, output_dti);
+
+	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_SCALAR_PROJECTION);
+	d->params.scalar_projection = (scalar_projection_operator_params){input_operator_desc->index, deep_clone_positional_accessors(scalar_pos, 1)};
+	d->output_tuple_def = output_tuple_def;
+	d->resource_counter = result;
+	d->expr_eval_context = NULL;
+
+	input_operator_desc->consumers_count++;
+
+	qpd->output_tuple_def = d->output_tuple_def;
+
+	return d;
+}
+
 // ---------------------------------------------------------------------------------------------------
 // aggregations
 // ---------------------------------------------------------------------------------------------------
@@ -1820,6 +1871,11 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				free(output_tuple_def);
 				break;
 			}
+			case OP_SCALAR_PROJECTION :
+			{
+				free(output_tuple_def);
+				break;
+			}
 			case OP_ROW_RENAME :
 			{
 				free((data_type_info*) output_tuple_def->type_info);
@@ -1901,6 +1957,9 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				break;
 			case OP_PROJECTION :
 				free_projection_descriptions(d->params.projection.projection_descriptions, d->params.projection.projection_descriptions_count);
+				break;
+			case OP_SCALAR_PROJECTION :
+				free_positional_accessors(d->params.scalar_projection.scalar_pos, 1);
 				break;
 			case OP_SORT_MERGE_JOIN :
 				free_positional_accessors(d->params.sort_merge_join.left_key_element_ids, d->params.sort_merge_join.key_element_count);
