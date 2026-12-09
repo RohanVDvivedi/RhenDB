@@ -2012,6 +2012,9 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				free_positional_accessors(d->params.hash_aggregation.key_element_ids, d->params.hash_aggregation.key_element_count);
 				free_aggregate_input_element_ids(d->params.hash_aggregation.aggregate_input_element_ids, d->params.hash_aggregation.aggregate_functions_count, d->params.hash_aggregation.aggregate_functions);
 				break;
+			case OP_CARDINALITY_MULTIPLIER :
+				free_positional_accessors(d->params.cardinality_multiplier.card_mul_pos, 1);
+				break;
 			case OP_PROJECTION :
 				free_projection_descriptions(d->params.projection.projection_descriptions, d->params.projection.projection_descriptions_count);
 				break;

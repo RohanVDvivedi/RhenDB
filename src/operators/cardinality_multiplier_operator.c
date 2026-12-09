@@ -78,7 +78,7 @@ static void* next_tuple(operator* o, int* error_code)
 
 	while(1)
 	{
-		if(this_state->tuple != NULL)
+		if(this_state->tuple == NULL)
 		{
 			this_state->tuple = this_state->input_operator->next_tuple(this_state->input_operator, error_code);
 			if(this_state->tuple == NULL)
@@ -131,6 +131,8 @@ static void destroy_state(operator* o)
 
 		if(this_state->tuple != NULL)
 			free(this_state->tuple);
+
+		free(this_state);
 	}
 	o->state = NULL;
 }
