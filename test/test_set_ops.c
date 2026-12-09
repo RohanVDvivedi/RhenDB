@@ -136,9 +136,7 @@ int main(int argc, char** argv)
 		void* tuple = next_tuple_from_query_plan(qp, &error_code);
 		if(tuple == NULL)
 			break;
-		#ifdef PRINT_DATA
-			print_tuple(tuple, qp->desc->output_tuple_def);
-		#endif
+		print_tuple(tuple, qp->desc->output_tuple_def);
 		free(tuple);
 	}
 
