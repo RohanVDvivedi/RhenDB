@@ -697,8 +697,10 @@ operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, opera
 			int error_code = 0;
 			col_dti = infer_projected_type_sql_expr_for_rhendb(projection_descriptions[i].expr, &ec, &error_code);
 		}
-		else
+		else if(projection_descriptions[i].type == PROJECT_IDENTITY)
 			col_dti = shallow_clone_into_nullable_type((data_type_info*) get_type_info_for_element_from_tuple_def(input_tuple_def, projection_descriptions[i].pa));
+		else
+			col_dti = projection_descriptions[i].const_dti;
 
 		if(col_dti->type == BIT_FIELD)
 			max_output_tuple_size += 9;

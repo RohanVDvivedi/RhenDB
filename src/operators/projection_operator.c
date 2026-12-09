@@ -40,11 +40,15 @@ static void* next_tuple(operator* o, int* error_code)
 			}
 			output_uval = temp_proj_uval.value;
 		}
-		else
+		else if(o->desc->params.projection.projection_descriptions[i].type == PROJECT_IDENTITY)
 		{
 			const data_type_info* dti_temp;
 			if(!get_value_from_element_from_tuple(&output_uval, &dti_temp, input_operator->desc->output_tuple_def, o->desc->params.projection.projection_descriptions[i].pa, tuple))
 				output_uval = (*NULL_DATUM);
+		}
+		else
+		{
+			output_uval = o->desc->params.projection.projection_descriptions[i].const_uval;
 		}
 
 		set_element_in_tuple(o->desc->output_tuple_def, STATIC_POSITION(i), output_tuple, &output_uval, UINT32_MAX);
