@@ -2061,8 +2061,14 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			case OP_SELECTION :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.selection.input_operator_index))->consumers_count--;
 				break;
+			case OP_CARDINALITY_MULTIPLIER :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.cardinality_multiplier.input_operator_index))->consumers_count--;
+				break;
 			case OP_PROJECTION :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.projection.input_operator_index))->consumers_count--;
+				break;
+			case OP_SCALAR_PROJECTION :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.scalar_projection.input_operator_index))->consumers_count--;
 				break;
 			case OP_SIMPLE_AGGREGATION :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.simple_aggregation.input_operator_index))->consumers_count--;
