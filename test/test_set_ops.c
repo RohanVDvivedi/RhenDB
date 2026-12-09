@@ -28,7 +28,7 @@ uint32_t right_inputs[] = {1,2,2,3,4,5,5,8,17,19,16,19,20,20};
 uint32_t left_index = 0;
 void* left_generator(void* generator_context, const tuple_def* generator_tuple_def)
 {
-	if(left_index >= sizeof(left_inputs)/sizeof(int))
+	if(left_index >= sizeof(left_inputs)/sizeof(uint32_t))
 		return NULL;
 
 	void* generated = malloc(BUFFER_SIZE);
@@ -41,7 +41,7 @@ void* left_generator(void* generator_context, const tuple_def* generator_tuple_d
 uint32_t right_index = 0;
 void* right_generator(void* generator_context, const tuple_def* generator_tuple_def)
 {
-	if(right_index >= sizeof(right_inputs)/sizeof(int))
+	if(right_index >= sizeof(right_inputs)/sizeof(uint32_t))
 		return NULL;
 
 	void* generated = malloc(BUFFER_SIZE);
