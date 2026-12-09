@@ -1,5 +1,8 @@
 PICKED TASKS
 
+ * row_multiplier_operator
+ * scalar_projection_operator
+
  * parameterized_nested_loop_join
  * parameterized_nested_loop_semi_join
    * make local expression_evaluator context
@@ -63,3 +66,5 @@ FUTURE TASKS
  10.* hash index support
 
  11.* dml_delete to check if the tuple being marked to be deleted is safe, policy may to skip/wait/abort on such a tuple, we can block only here
+
+ 12.* hash_partitioner_operator, sort operator does file for now
