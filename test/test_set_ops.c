@@ -62,7 +62,7 @@ void* right_generator(void* generator_context, const tuple_def* generator_tuple_
 #define INTERSECT_ALL_EXPR      "case when (agg_0 < agg_1) then agg_0 else agg_1 end"
 #define INTERSECT_DISTINCT_EXPR "(case when (agg_0 < agg_1) then agg_0 else agg_1 end) > 0"
 
-#define EXCEPT_ALL_EXPR      "case when (agg_0 > agg_1) then cast(agg_0 - agg_1 as big int) else cast(0 as big int) end"
+#define EXCEPT_ALL_EXPR      "case when (agg_0 > agg_1) then cast(agg_0 - agg_1 as bigint) else cast(0 as bigint) end"
 #define EXCEPT_DISTINCT_EXPR "case when (agg_0 > 0 and agg_1 = 0) then 1 else 0 end"
 
 int main(int argc, char** argv)
