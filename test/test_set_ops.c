@@ -59,11 +59,11 @@ void* right_generator(void* generator_context, const tuple_def* generator_tuple_
 #define UNION_ALL_EXPR      "(agg_0 + agg_1)"
 #define UNION_DISTINCT_EXPR "(agg_0 + agg_1) > 0"
 
-#define INTERSECT_ALL_EXPR      "case (agg_0 < agg_1) then agg_0 else agg_1 end"
-#define INTERSECT_DISTINCT_EXPR "(case (agg_0 < agg_1) then agg_0 else agg_1 end) > 0"
+#define INTERSECT_ALL_EXPR      "case (agg_0 < agg_1) when true then agg_0 else agg_1 end"
+#define INTERSECT_DISTINCT_EXPR "(case (agg_0 < agg_1) when true then agg_0 else agg_1 end) > 0"
 
-#define EXCEPT_ALL_EXPR      "case (agg_0 > agg_1) then (agg_0 - agg_1) else 0 end"
-#define EXCEPT_DISTINCT_EXPR "(case (agg_0 > agg_1) then 1 else 0 end) > 0"
+#define EXCEPT_ALL_EXPR      "case (agg_0 > agg_1) when true then (agg_0 - agg_1) else 0 end"
+#define EXCEPT_DISTINCT_EXPR "(case (agg_0 > agg_1) when true then 1 else 0 end) > 0"
 
 int main(int argc, char** argv)
 {
