@@ -1,6 +1,7 @@
 #ifndef SET_OPS_TYPE_H
 #define SET_OPS_TYPE_H
 
+#include<stdint.h>
 #include<cutlery/cutlery_math.h>
 
 typedef enum set_ops_type set_ops_type;

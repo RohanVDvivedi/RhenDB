@@ -1695,7 +1695,7 @@ operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, o
 
 	operator_resource_counter result = {.buffer_counter = max(2 * right_side_buffers, left_side_buffers + right_side_buffers)};
 
-	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_HASH_SEMI_JOIN);
+	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_HASH_SET_OPS);
 	d->params.hash_semi_join = (hash_semi_join_operator_params){left_input_operator_desc->index, deep_clone_positional_accessors(left_key_element_ids, key_element_count), right_input_operator_desc->index, deep_clone_positional_accessors(right_key_element_ids, key_element_count), key_element_count, stype, min_part_size};
 	d->output_tuple_def = left_input_tuple_def;
 	d->resource_counter = result;
