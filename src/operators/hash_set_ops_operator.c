@@ -503,6 +503,7 @@ void open_hash_set_ops_operator(operator* o)
 
 	this_state->left_curr_entry = NULL;
 	this_state->left_tuple_remaining_produce_count = 0;
+	this_state->left_curr_entry_tuple_size = 0;
 
 	this_state->is_valid_left_probe_key = 0;
 
