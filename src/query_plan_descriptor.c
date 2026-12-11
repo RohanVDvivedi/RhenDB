@@ -1710,6 +1710,12 @@ operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, o
 
 operator_desc* insert_hash_set_ops_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, operator_desc* right_input_operator_desc, set_ops_type sotype, uint32_t min_part_size)
 {
+	if(sotype == UNION_ALL || sotype == UNION_DISTINCT)
+	{
+		printf("sotype can not be any of the UNION_ALL or UNION_DISTINCT for hash_set_ops_operator_descriptor\n");
+		return NULL;
+	}
+
 	if(left_input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, left_input_operator_desc) || right_input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, right_input_operator_desc))
 	{
 		printf("input_operator_desc invalid for hash_set_ops_operator_descriptor\n");
