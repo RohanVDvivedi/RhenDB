@@ -189,9 +189,6 @@ query_plan* get_new_query_plan(const query_plan_desc* desc)
 			case OP_HASH_SET_OPS :
 				open_hash_set_ops_operator(o);
 				break;
-			case OP_SORTED_SET_OPS :
-				open_sorted_set_ops_operator(o);
-				break;
 
 			case OP_SCAN :
 				open_scan_operator(o);

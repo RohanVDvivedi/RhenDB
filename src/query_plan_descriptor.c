@@ -1757,49 +1757,6 @@ operator_desc* insert_hash_set_ops_operator_descriptor(query_plan_desc* qpd, ope
 	return d;
 }
 
-operator_desc* insert_sorted_set_ops_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, operator_desc* right_input_operator_desc, set_ops_type sotype)
-{
-	if(left_input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, left_input_operator_desc) || right_input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, right_input_operator_desc))
-	{
-		printf("input_operator_desc invalid for sorted_set_ops_operator_descriptor\n");
-		return NULL;
-	}
-
-	if(left_input_operator_desc->consumers_count > 0 || right_input_operator_desc->consumers_count > 0)
-	{
-		printf("an input_operator_desc already has a consumer for sorted_set_ops_operator_descriptor\n");
-		return NULL;
-	}
-
-	const tuple_def* left_input_tuple_def = left_input_operator_desc->output_tuple_def;
-	const tuple_def* right_input_tuple_def = right_input_operator_desc->output_tuple_def;
-	if(left_input_tuple_def == NULL || right_input_tuple_def == NULL)
-	{
-		printf("input operator descriptor has no output_tuple_def for sorted_set_ops_operator_descriptor\n");
-		return NULL;
-	}
-
-	if(!are_accessibly_equivalent_type_info(left_input_tuple_def->type_info, right_input_tuple_def->type_info))
-	{
-		printf("input tuple_defs are not accessibly equivalent for sorted_set_ops_operator_descriptor\n");
-		return NULL;
-	}
-
-	operator_resource_counter result = {.buffer_counter = 2 * has_extended_type_info3(left_input_tuple_def, 1, (positional_accessor[]){SELF}, PERSISTENT_EXT_SUB_TYPE), .job_counter = 1};
-
-	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_SORTED_SET_OPS);
-	d->params.sorted_set_ops = (sorted_set_ops_operator_params){left_input_operator_desc->index, right_input_operator_desc->index, sotype};
-	d->output_tuple_def = left_input_tuple_def;
-	d->resource_counter = result;
-
-	left_input_operator_desc->consumers_count++;
-	right_input_operator_desc->consumers_count++;
-
-	qpd->output_tuple_def = d->output_tuple_def;
-
-	return d;
-}
-
 // ---------------------------------------------------------------------------------------------------
 // table write / lookup ops : output schema is the same flag-based context tuple as the scan operator
 // ---------------------------------------------------------------------------------------------------
@@ -2209,10 +2166,6 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			case OP_HASH_SET_OPS :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_set_ops.left_input_operator_index))->consumers_count--;
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_set_ops.right_input_operator_index))->consumers_count--;
-				break;
-			case OP_SORTED_SET_OPS :
-				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.sorted_set_ops.left_input_operator_index))->consumers_count--;
-				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.sorted_set_ops.right_input_operator_index))->consumers_count--;
 				break;
 			case OP_UNION :
 				for(uint64_t k = 0; k < d->params.union_op.input_operators_count; k++)
