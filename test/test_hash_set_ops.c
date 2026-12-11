@@ -86,7 +86,7 @@ int main(int argc, char** argv)
 
 		operator_desc* right = insert_generator_operator_descriptor(qpd, right_generator, NULL, &record_def);
 
-		operator_desc* set_ops = insert_hash_set_ops_operator_descriptor(qpd, left, right, UNION_ALL, MIN_PART_SIZE);
+		operator_desc* set_ops = insert_hash_set_ops_operator_descriptor(qpd, left, right, INTERSECT_ALL, MIN_PART_SIZE);
 
 		operator_desc* sorted_result = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, set_ops, 1, (positional_accessor[1]){SELF}, (compare_direction[1]){ASC}, N_WAY_SORT, SMALLEST_RUN_SIZE);
 	}
