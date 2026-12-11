@@ -229,11 +229,15 @@ cash_table* index_grash_table_node(grash_table* gt_p, grash_table_node* gtn_p, i
 				is_valid_k = 1;
 			}
 
-			if(find_equals_in_cash_table(ct_p, &k) == NULL) // only insert if not found
+			cash_table_entry* e = find_equals_in_cash_table(ct_p, &k);
+			if(e == NULL) // only insert if not found
 			{
-				cash_table_entry* e = get_new_cash_table_value_borrow(ct_p, value, hash_value);
+				e = get_new_cash_table_value_borrow(ct_p, value, hash_value);
 				insert_in_cash_table(ct_p, e);
 			}
+
+			// we increment it's state_u with the number of times it showed up in the partition
+			e->as_value.state_u++;
 		}
 		else
 		{

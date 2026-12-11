@@ -66,7 +66,7 @@ void insert_to_grash_table(grash_table* gt_p, void* value, uint64_t optional_pre
 int partition_grash_table_node(grash_table* gt_p, grash_table_node* gtn_p, int force_partition);
 
 // makes index only for type == PARTITION
-// if distinct_keys_only is set, only distinct keys will be inserted
+// if distinct_keys_only is set, only distinct keys will be inserted, and state_u for this entry will imply the cardinality of that key in the partition
 cash_table* index_grash_table_node(grash_table* gt_p, grash_table_node* gtn_p, int distinct_keys_only);
 
 // recursive functions
