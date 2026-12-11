@@ -1,16 +1,8 @@
 PICKED TASKS
 
- * parameterized_nested_loop_join
- * parameterized_nested_loop_semi_join
-   * make local expression_evaluator context
-   * keep the left_tuple set in it
-   * use a query_parameterizer interface, that takes in a context and returns query_plan_descriptor
-   * you now have to build the query_plan and execute it and do cross join with it, as if this query_plan is a sub_query
-   * parameterizer can be now used to run any kind of index nested loop join, btree, hash (*future) and why not rtree
-   * parameterizer only takes in left_tuple, left_tuple_def and the parent expression_evaluation context
-   * now we just do cross join and return result for both join and semi join
-   * remeber we only do inner, left, semi and anti joins, just like block nested loop join
-   * first of all decide on a name and api for this parameterizer interface for this join query
+ * btree_index_nested_loop_join
+ * btree_index_nested_loop_semi_join
+   * takes conditionals and creates a local query plan and works on it directly
 
 -----------------------------------------------------------------
 
