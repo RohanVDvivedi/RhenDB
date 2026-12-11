@@ -1,8 +1,5 @@
 PICKED TASKS
 
- * hash_set_operator
-   * uint64_t set_operator_reconciler(uint64_t input_a_counter, uint64_t input_b_counter); define and use this for all of UNION, INTERSECT and EXCEPT both cases UNION and DISTINCT
-
  * parameterized_nested_loop_join
  * parameterized_nested_loop_semi_join
    * make local expression_evaluator context
