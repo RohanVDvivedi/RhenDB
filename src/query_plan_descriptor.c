@@ -1695,7 +1695,7 @@ operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, o
 
 	operator_resource_counter result = {.buffer_counter = max(2 * right_side_buffers, left_side_buffers + right_side_buffers)};
 
-	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_HASH_SET_OPS);
+	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_HASH_SEMI_JOIN);
 	d->params.hash_semi_join = (hash_semi_join_operator_params){left_input_operator_desc->index, deep_clone_positional_accessors(left_key_element_ids, key_element_count), right_input_operator_desc->index, deep_clone_positional_accessors(right_key_element_ids, key_element_count), key_element_count, stype, min_part_size};
 	d->output_tuple_def = left_input_tuple_def;
 	d->resource_counter = result;
@@ -1738,7 +1738,7 @@ operator_desc* insert_hash_set_ops_operator_descriptor(query_plan_desc* qpd, ope
 
 	operator_resource_counter result = {.buffer_counter = 2 * has_extended_type_info3(left_input_tuple_def, 1, (positional_accessor[]){SELF}, PERSISTENT_EXT_SUB_TYPE), .job_counter = 1};
 
-	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_UNION);
+	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_HASH_SET_OPS);
 	d->params.hash_set_ops = (hash_set_ops_operator_params){left_input_operator_desc->index, right_input_operator_desc->index, sotype, min_part_size};
 	d->output_tuple_def = left_input_tuple_def;
 	d->resource_counter = result;
@@ -2156,6 +2156,10 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			case OP_HASH_SEMI_JOIN :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_semi_join.left_input_operator_index))->consumers_count--;
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_semi_join.right_input_operator_index))->consumers_count--;
+				break;
+			case OP_HASH_SET_OPS :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_set_ops.left_input_operator_index))->consumers_count--;
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_set_ops.right_input_operator_index))->consumers_count--;
 				break;
 			case OP_UNION :
 				for(uint64_t k = 0; k < d->params.union_op.input_operators_count; k++)
