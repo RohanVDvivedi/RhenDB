@@ -4,6 +4,7 @@
 #include<rhendb/aggregate_functions.h>
 #include<rhendb/tuples_down_counter.h>
 #include<rhendb/join_type.h>
+#include<rhendb/set_ops_type.h>
 #include<rhendb/projection_type.h>
 #include<rhendb/scan_dml_output_type.h>
 #include<rhendb/fetched_table.h>
@@ -247,6 +248,15 @@ struct hash_semi_join_operator_params
 	uint32_t min_part_size;
 };
 
+typedef struct hash_set_ops_operator_params hash_set_ops_operator_params;
+struct hash_set_ops_operator_params
+{
+	uint64_t left_input_operator_index;
+	uint64_t right_input_operator_index;
+	set_ops_type sotype;
+	uint32_t min_part_size;
+};
+
 typedef struct scan_operator_params scan_operator_params;
 struct scan_operator_params
 {
@@ -340,6 +350,8 @@ enum operator_descriptor_type
 	OP_SORT_MERGE_SEMI_JOIN,
 	OP_HASH_SEMI_JOIN,
 
+	OP_HASH_SET_OPS,
+
 	OP_SCAN,
 	OP_POINTER_LOOKUP,
 
@@ -387,6 +399,8 @@ struct operator_desc
 
 		sort_merge_semi_join_operator_params          sort_merge_semi_join;
 		hash_semi_join_operator_params                hash_semi_join;
+
+		hash_set_ops_operator_params                  hash_set_ops;
 
 		scan_operator_params                          scan;
 		pointer_lookup_operator_params                pointer_lookup;
@@ -457,6 +471,8 @@ operator_desc* insert_block_nested_loop_semi_join_operator_descriptor(query_plan
 
 operator_desc* insert_sort_merge_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const positional_accessor* left_key_element_ids, operator_desc* right_input_operator_desc, const positional_accessor* right_key_element_ids, const compare_direction* key_compare_direction, uint32_t key_element_count, semi_join_type stype);
 operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const positional_accessor* left_key_element_ids, operator_desc* right_input_operator_desc, const positional_accessor* right_key_element_ids, uint32_t key_element_count, semi_join_type stype, uint32_t min_part_size);
+
+operator_desc* insert_hash_set_ops_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, operator_desc* right_input_operator_desc, set_ops_type sotype, uint32_t min_part_size);
 
 operator_desc* insert_scan_operator_descriptor(query_plan_desc* qpd, const fetched_table* ftabl, uint64_t* partition_indices, uint64_t partition_indices_count, int output_flags, int additional_flags);
 operator_desc* insert_pointer_lookup_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const fetched_table* ftabl, const positional_accessor* partition_id_from_source_positional_accessor, const positional_accessor* tuple_pointer_from_source_positional_accessor, uint64_t lookup_batch_size, int output_flags, int additional_flags);

@@ -63,6 +63,10 @@ void open_hash_semi_join_operator(operator* o);
 
 //-------------------------------------
 
+void open_hash_set_ops_operator(operator* o);
+
+//-------------------------------------
+
 void open_scan_operator(operator* o);
 void open_pointer_lookup_operator(operator* o);
 

@@ -186,6 +186,10 @@ query_plan* get_new_query_plan(const query_plan_desc* desc)
 				open_hash_semi_join_operator(o);
 				break;
 
+			case OP_HASH_SET_OPS :
+				open_hash_set_ops_operator(o);
+				break;
+
 			case OP_SCAN :
 				open_scan_operator(o);
 				break;
