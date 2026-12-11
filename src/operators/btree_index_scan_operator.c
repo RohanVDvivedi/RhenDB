@@ -21,7 +21,7 @@ struct op_state
 	// of the index in the o->desc->params.btree_index_scan.partition_indices
 	uint64_t partition_index_holder;
 
-	unsigned int is_forward_running_iterator;
+	unsigned int is_forward_running_iterator:1;
 
 	// this is the lookup key and the key_element_count to use for the lookup
 	void* lookup_key;
