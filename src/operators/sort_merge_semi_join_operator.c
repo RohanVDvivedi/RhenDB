@@ -1,8 +1,13 @@
 #include<rhendb/query_plan.h>
+#include<rhendb/operator_error_codes.h>
 
 #include<rhendb/function_compare.h>
 
+#include<rhendb/interim_tuple_store.h>
+
 #include<rhendb/join_type.h>
+
+#include<stdlib.h>
 
 typedef struct op_state op_state;
 struct op_state
@@ -13,11 +18,32 @@ struct op_state
 	const tuple_def* left_tuple_def;
 	const tuple_def* right_tuple_def;
 
-	void* right_tuple;
 	void* left_tuple;
+	void* right_tuple;
 
 	datum* left_tuple_key_datums;
 	datum* right_tuple_key_datums;
+
+	uint64_t left_first_batch_size;
+	uint64_t right_first_batch_size;
+
+	arraylist left_side_equal_first_batch;
+	arraylist right_side_equal_first_batch;
+
+	datum* left_side_first_tuple_key_datums; // points to the key datums of left_side_equal_first_batch
+	datum* right_side_first_tuple_key_datums; // points to the key datums of right_side_equal_first_batch
+
+	// embed_regions[0] is the append/read cursor
+	interim_tuple_store* left_side_equal_tuples_batch;
+	interim_tuple_store* right_side_equal_tuples_batch;
+
+	uint64_t curr_left_offset;
+	uint64_t curr_right_offset;
+
+	uint64_t curr_left_index;
+	uint64_t curr_right_index;
+
+	unsigned int curr_left_matched:1;
 
 	// derieved information
 	const data_type_info** left_key_dtis;
@@ -54,17 +80,15 @@ static void* next_tuple(operator* o, int* error_code)
 
 	op_state* this_state = o->state;
 
-	void* output_tuple = NULL;
-
-	while(output_tuple == NULL)
+	while(1)
 	{
-		// fetch left side tuple if possible
-		if(this_state->left_input_operator != NULL)
+		if(get_element_count_arraylist(&(this_state->left_side_equal_first_batch)) == 0) // nothing in the batches
 		{
-			if(this_state->left_tuple == NULL)
+			// if left staged tuple is NULL and can be gotten, get it
+			if(this_state->left_input_operator != NULL && this_state->left_tuple == NULL)
 			{
 				this_state->left_tuple = this_state->left_input_operator->next_tuple(this_state->left_input_operator, error_code);
-				if(this_state->left_tuple == NULL)
+				if(this_state->left_tuple == NULL) // without a left side tuple we can do nothing, we are done
 				{
 					if(*error_code)
 					{
@@ -76,16 +100,13 @@ static void* next_tuple(operator* o, int* error_code)
 				}
 				else
 				{
-					if(this_state->right_input_operator != NULL) // recompute datums only if we will need it
+					if(this_state->right_input_operator != NULL)
 						revise_key_datums_for_left_input_tuple(o, this_state->left_tuple_key_datums, this_state->left_tuple);
 				}
 			}
-		}
 
-		// fetch right side tuple if possible
-		if(this_state->right_input_operator != NULL)
-		{
-			if(this_state->right_tuple == NULL)
+			// if right staged tuple is NULL and can be gotten, get it
+			if(this_state->right_input_operator != NULL && this_state->right_tuple == NULL)
 			{
 				this_state->right_tuple = this_state->right_input_operator->next_tuple(this_state->right_input_operator, error_code);
 				if(this_state->right_tuple == NULL)
@@ -100,84 +121,308 @@ static void* next_tuple(operator* o, int* error_code)
 				}
 				else
 				{
-					if(this_state->left_input_operator != NULL) // recompute datums only if we will need it
+					if(this_state->left_input_operator != NULL)
 						revise_key_datums_for_right_input_tuple(o, this_state->right_tuple_key_datums, this_state->right_tuple);
 				}
 			}
-		}
 
-		// if there are no more tuples on the left side, then return success
-		// as we are only producing left side tuples, we need left tuples to continue operating
-		if(this_state->left_input_operator == NULL)
-		{
-			o->destroy_state(o);
-			return NULL;
-		}
-
-		// if left side tuples are left, but there are none remaining to be read on the right side
-		// this means all the left side tuples will remian un-matched
-		// this means if we are not meant to produce any unmatched tuples then quit
-		if(this_state->right_input_operator == NULL && (!(DOES_PRODUCE_UN_MATCHED_LEFT_TUPLES(o->desc->params.sort_merge_semi_join.stype))))
-		{
-			o->destroy_state(o);
-			return NULL;
-		}
-
-		{
-			int produce_left = 0;
-			int consume_left = 0;
-			int consume_right = 0;
-
-			if(this_state->right_input_operator == NULL)
+			// if there are no more tuples on the left side, then return success
+			// as we are only producing left side tuples, we need left tuples to continue operating
+			if(this_state->left_input_operator == NULL)
 			{
-				produce_left = DOES_PRODUCE_UN_MATCHED_LEFT_TUPLES(o->desc->params.sort_merge_semi_join.stype);
-				consume_left = 1;
+				o->destroy_state(o);
+				return NULL;
 			}
-			else
-			{
-				int cmp = compare_datums4_rhendb(this_state->left_tuple_key_datums, this_state->left_key_dtis,
-												this_state->right_tuple_key_datums, this_state->right_key_dtis,
-												o->desc->params.sort_merge_semi_join.key_compare_direction, o->desc->params.sort_merge_semi_join.key_element_count, o->self_query_plan->desc->curr_tx);
 
-				if(cmp == -1)
-				{
-					produce_left = DOES_PRODUCE_UN_MATCHED_LEFT_TUPLES(o->desc->params.sort_merge_semi_join.stype);
+			// if left side tuples are left, but there are none remaining to be read on the right side
+			// this means all the left side tuples will remian un-matched
+			// this means if we are not meant to produce any unmatched tuples then quit
+			if(this_state->right_input_operator == NULL && (!(DOES_PRODUCE_UN_MATCHED_LEFT_TUPLES(o->desc->params.sort_merge_semi_join.stype))))
+			{
+				o->destroy_state(o);
+				return NULL;
+			}
+
+			// else atleast 1 of the stages tuple is present
+			{
+				int consume_left = 0, consume_right = 0;
+				if(this_state->right_tuple == NULL) // left is surely non-NULL, consume left
 					consume_left = 1;
-				}
-				else if(cmp == 1)
-				{
+				else if(this_state->left_tuple == NULL) // right is surely non-NULL. consume right
 					consume_right = 1;
+				else // if both are present compare them
+				{
+					int cmp = compare_datums4_rhendb(this_state->left_tuple_key_datums, this_state->left_key_dtis,
+													this_state->right_tuple_key_datums, this_state->right_key_dtis,
+													o->desc->params.sort_merge_semi_join.key_compare_direction, o->desc->params.sort_merge_semi_join.key_element_count, o->self_query_plan->desc->curr_tx);
+
+					// which ever is lesser has to be consumed, if both are equal consume both
+					if(cmp < 0)
+						consume_left = 1;
+					else if(cmp > 0)
+						consume_right = 1;
+					else
+					{
+						consume_left = 1;
+						consume_right = 1;
+					}
+				}
+
+				if(consume_left && !consume_right) // there is no matching right tuple
+				{
+					void* out = NULL;
+					if(DOES_PRODUCE_UN_MATCHED_LEFT_TUPLES(o->desc->params.sort_merge_semi_join.stype))
+					{
+						out = this_state->left_tuple;
+						this_state->left_tuple = NULL;
+					}
+					if(this_state->left_tuple != NULL)
+					{
+						free(this_state->left_tuple);
+						this_state->left_tuple = NULL;
+					}
+					if(out != NULL)
+						return out;
+					continue;
+				}
+				else if(consume_right && !consume_left)
+				{
+					free(this_state->right_tuple);
+					this_state->right_tuple = NULL;
+					continue;
+				}
+				else // consume both equal keys case
+				{
+					// insert staged tuples in the correct interim tuple stores, and make them NULL
+					this_state->left_first_batch_size = get_tuple_size(this_state->left_tuple_def, this_state->left_tuple);
+					if(is_full_arraylist(&(this_state->left_side_equal_first_batch)) && !expand_arraylist(&(this_state->left_side_equal_first_batch)))
+						exit(-1);
+					push_back_to_arraylist(&(this_state->left_side_equal_first_batch), this_state->left_tuple);
+					this_state->left_tuple = NULL;
+					{
+						void* temp = this_state->left_tuple_key_datums;
+						this_state->left_tuple_key_datums = this_state->left_side_first_tuple_key_datums;
+						this_state->left_side_first_tuple_key_datums = temp;
+					}
+
+					this_state->right_first_batch_size = get_tuple_size(this_state->right_tuple_def, this_state->right_tuple);
+					if(is_full_arraylist(&(this_state->right_side_equal_first_batch)) && !expand_arraylist(&(this_state->right_side_equal_first_batch)))
+						exit(-1);
+					push_back_to_arraylist(&(this_state->right_side_equal_first_batch), this_state->right_tuple);
+					this_state->right_tuple = NULL;
+					{
+						void* temp = this_state->right_tuple_key_datums;
+						this_state->right_tuple_key_datums = this_state->right_side_first_tuple_key_datums;
+						this_state->right_side_first_tuple_key_datums = temp;
+					}
+
+					while(1)
+					{
+						this_state->left_tuple = this_state->left_input_operator->next_tuple(this_state->left_input_operator, error_code);
+						if(this_state->left_tuple == NULL)
+						{
+							if(*error_code)
+							{
+								o->destroy_state(o);
+								return NULL;
+							}
+							this_state->left_input_operator->destroy_state(this_state->left_input_operator);
+							this_state->left_input_operator = NULL;
+							break;
+						}
+						else
+						{
+							revise_key_datums_for_left_input_tuple(o, this_state->left_tuple_key_datums, this_state->left_tuple);
+						}
+						if(0 != compare_datums3_rhendb(this_state->left_side_first_tuple_key_datums,
+														this_state->left_tuple_key_datums,
+														this_state->left_key_dtis,
+														o->desc->params.sort_merge_semi_join.key_compare_direction, o->desc->params.sort_merge_semi_join.key_element_count, o->self_query_plan->desc->curr_tx))
+						{
+							break;
+						}
+						else
+						{
+							if(this_state->left_first_batch_size <= o->desc->params.sort_merge_semi_join.min_block_size)
+							{
+								this_state->left_first_batch_size += get_tuple_size(this_state->left_tuple_def, this_state->left_tuple);
+								if(is_full_arraylist(&(this_state->left_side_equal_first_batch)) && !expand_arraylist(&(this_state->left_side_equal_first_batch)))
+									exit(-1);
+								push_back_to_arraylist(&(this_state->left_side_equal_first_batch), this_state->left_tuple);
+							}
+							else
+							{
+								append_tuple_to_interim_tuple_store2(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->left_tuple, &(this_state->left_tuple_def->size_def), o->desc->params.sort_merge_semi_join.min_block_size);
+								free(this_state->left_tuple);
+							}
+							this_state->left_tuple = NULL;
+						}
+					}
+
+					while(1)
+					{
+						this_state->right_tuple = this_state->right_input_operator->next_tuple(this_state->right_input_operator, error_code);
+						if(this_state->right_tuple == NULL)
+						{
+							if(*error_code)
+							{
+								o->destroy_state(o);
+								return NULL;
+							}
+							this_state->right_input_operator->destroy_state(this_state->right_input_operator);
+							this_state->right_input_operator = NULL;
+							break;
+						}
+						else
+						{
+							revise_key_datums_for_right_input_tuple(o, this_state->right_tuple_key_datums, this_state->right_tuple);
+						}
+						if(0 != compare_datums3_rhendb(this_state->right_side_first_tuple_key_datums,
+														this_state->right_tuple_key_datums,
+														this_state->right_key_dtis,
+														o->desc->params.sort_merge_semi_join.key_compare_direction, o->desc->params.sort_merge_semi_join.key_element_count, o->self_query_plan->desc->curr_tx))
+						{
+							break;
+						}
+						else
+						{
+							if(this_state->right_first_batch_size <= o->desc->params.sort_merge_semi_join.min_block_size)
+							{
+								this_state->right_first_batch_size += get_tuple_size(this_state->right_tuple_def, this_state->right_tuple);
+								if(is_full_arraylist(&(this_state->right_side_equal_first_batch)) && !expand_arraylist(&(this_state->right_side_equal_first_batch)))
+									exit(-1);
+								push_back_to_arraylist(&(this_state->right_side_equal_first_batch), this_state->right_tuple);
+							}
+							else
+							{
+								append_tuple_to_interim_tuple_store2(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->right_tuple, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_semi_join.min_block_size);
+								free(this_state->right_tuple);
+							}
+							this_state->right_tuple = NULL;
+						}
+					}
+
+					// runs are built now we iterate over them
+
+					this_state->curr_left_index = 0;
+
+					this_state->curr_right_index = 0;
+
+					this_state->curr_left_matched = 0;
+				}
+			}
+		}
+		else
+		{
+			while(this_state->curr_left_index < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)) + this_state->left_side_equal_tuples_batch->tuples_count)
+			{
+				const void* left_tuple = NULL;
+
+				if(this_state->curr_left_index < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)))
+					left_tuple = get_from_front_of_arraylist(&(this_state->left_side_equal_first_batch), this_state->curr_left_index);
+				else
+				{
+					mmap_for_reading_tuple(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->curr_left_offset, &(this_state->left_tuple_def->size_def), o->desc->params.sort_merge_semi_join.min_block_size);
+					left_tuple = this_state->left_side_equal_tuples_batch->embed_regions[0].tuple;
+				}
+
+				// start from the first right side tuple in the batch
+				this_state->curr_right_index = 0;
+
+				while(this_state->curr_left_matched == 0 && this_state->curr_right_index < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)) + this_state->right_side_equal_tuples_batch->tuples_count)
+				{
+					const void* right_tuple = NULL;
+
+					if(this_state->curr_right_index < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
+						right_tuple = get_from_front_of_arraylist(&(this_state->right_side_equal_first_batch), this_state->curr_right_index);
+					else
+					{
+						mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_semi_join.min_block_size);
+						right_tuple = this_state->right_side_equal_tuples_batch->embed_regions[0].tuple;
+					}
+
+					// process
+					{
+						int join_expr_match = 1;
+						if(o->desc->params.sort_merge_semi_join.join_expr != NULL)
+						{
+							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, left_tuple, right_tuple);
+
+							int expr_error_code = 0;
+							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_semi_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
+							if(expr_error_code)
+							{
+								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
+								o->destroy_state(o);
+								return NULL;
+							}
+						}
+
+						if(join_expr_match)
+							this_state->curr_left_matched = 1;
+					}
+
+					this_state->curr_right_index++;
+					if(this_state->curr_right_index <= get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
+						this_state->curr_right_offset = 0;
+					else
+						this_state->curr_right_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->right_side_equal_tuples_batch->embed_regions[0]));
+				}
+
+				void* output_tuple = NULL;
+				if(this_state->curr_left_matched)
+				{
+					if(DOES_PRODUCE_MATCHED_LEFT_TUPLES(o->desc->params.sort_merge_semi_join.stype))
+					{
+						uint32_t left_tuple_size = get_tuple_size(this_state->left_tuple_def, left_tuple);
+						output_tuple = malloc(left_tuple_size);
+						memmove(output_tuple, left_tuple, left_tuple_size);
+					}
 				}
 				else
 				{
-					produce_left = DOES_PRODUCE_MATCHED_LEFT_TUPLES(o->desc->params.sort_merge_semi_join.stype);
-					consume_left = 1;
+					if(DOES_PRODUCE_UN_MATCHED_LEFT_TUPLES(o->desc->params.sort_merge_semi_join.stype))
+					{
+						uint32_t left_tuple_size = get_tuple_size(this_state->left_tuple_def, left_tuple);
+						output_tuple = malloc(left_tuple_size);
+						memmove(output_tuple, left_tuple, left_tuple_size);
+					}
 				}
+
+				this_state->curr_right_index = 0;
+
+				this_state->curr_left_matched = 0;
+				this_state->curr_left_index++;
+				if(this_state->curr_left_index <= get_element_count_arraylist(&(this_state->left_side_equal_first_batch)))
+					this_state->curr_left_offset = 0;
+				else
+					this_state->curr_left_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_side_equal_tuples_batch->embed_regions[0]));
+
+				if(output_tuple != NULL)
+					return output_tuple;
 			}
 
-			if(produce_left) // steal left tuple
-			{
-				output_tuple = this_state->left_tuple;
-				this_state->left_tuple = NULL;
-			}
+			this_state->left_first_batch_size = 0;
+			for(cy_uint i = 0; i < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)); i++)
+				free((void*) get_from_arraylist(&(this_state->left_side_equal_first_batch), i));
+			remove_all_from_arraylist(&(this_state->left_side_equal_first_batch));
+			this_state->right_first_batch_size = 0;
+			for(cy_uint i = 0; i < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)); i++)
+				free((void*) get_from_arraylist(&(this_state->right_side_equal_first_batch), i));
+			remove_all_from_arraylist(&(this_state->right_side_equal_first_batch));
 
-			if(consume_left) // if one exists, free it
-			{
-				if(this_state->left_tuple != NULL)
-					free(this_state->left_tuple);
-				this_state->left_tuple = NULL;
-			}
+			// both the batches have been completely exhausted, so unmap and reset to new size
+			unmap_all_embed_regions_in_interim_tuple_store(this_state->left_side_equal_tuples_batch);
+			unmap_all_embed_regions_in_interim_tuple_store(this_state->right_side_equal_tuples_batch);
+			reinitialize_interim_tuple_store(this_state->left_side_equal_tuples_batch, UINT64_MAX); // UINT64_MAX, helps us save on ftruncate calls
+			reinitialize_interim_tuple_store(this_state->right_side_equal_tuples_batch, UINT64_MAX);
 
-			if(consume_right) // if one exists, free it
-			{
-				if(this_state->right_tuple != NULL)
-					free(this_state->right_tuple);
-				this_state->right_tuple = NULL;
-			}
+			continue;
 		}
 	}
 
-	return output_tuple;
+	o->destroy_state(o);
+	return NULL;
 }
 
 static void destroy_state(operator* o)
@@ -204,8 +449,27 @@ static void destroy_state(operator* o)
 		if(this_state->right_tuple_key_datums != NULL)
 			free(this_state->right_tuple_key_datums);
 
-		free(this_state->left_key_dtis);
+		for(cy_uint i = 0; i < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)); i++)
+			free((void*) get_from_arraylist(&(this_state->left_side_equal_first_batch), i));
+		deinitialize_arraylist(&(this_state->left_side_equal_first_batch));
 
+		for(cy_uint i = 0; i < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)); i++)
+			free((void*) get_from_arraylist(&(this_state->right_side_equal_first_batch), i));
+		deinitialize_arraylist(&(this_state->right_side_equal_first_batch));
+
+		if(this_state->left_side_first_tuple_key_datums != NULL)
+			free(this_state->left_side_first_tuple_key_datums);
+
+		if(this_state->right_side_first_tuple_key_datums != NULL)
+			free(this_state->right_side_first_tuple_key_datums);
+
+		if(this_state->left_side_equal_tuples_batch != NULL)
+			delete_interim_tuple_store(this_state->left_side_equal_tuples_batch);
+
+		if(this_state->right_side_equal_tuples_batch != NULL)
+			delete_interim_tuple_store(this_state->right_side_equal_tuples_batch);
+
+		free(this_state->left_key_dtis);
 		free(this_state->right_key_dtis);
 
 		free(this_state);
@@ -228,8 +492,28 @@ void open_sort_merge_semi_join_operator(operator* o)
 	this_state->left_tuple = NULL;
 	this_state->right_tuple = NULL;
 
-	this_state->left_tuple_key_datums = malloc(sizeof(datum) * o->desc->params.sort_merge_semi_join.key_element_count);
-	this_state->right_tuple_key_datums = malloc(sizeof(datum) * o->desc->params.sort_merge_semi_join.key_element_count);
+	this_state->left_tuple_key_datums = malloc(o->desc->params.sort_merge_semi_join.key_element_count * sizeof(datum));
+	this_state->right_tuple_key_datums = malloc(o->desc->params.sort_merge_semi_join.key_element_count * sizeof(datum));
+
+	this_state->left_first_batch_size = 0;
+	this_state->right_first_batch_size = 0;
+
+	initialize_arraylist(&(this_state->left_side_equal_first_batch), 10);
+	initialize_arraylist(&(this_state->right_side_equal_first_batch), 10);
+
+	this_state->left_side_first_tuple_key_datums = malloc(o->desc->params.sort_merge_semi_join.key_element_count * sizeof(datum));
+	this_state->right_side_first_tuple_key_datums = malloc(o->desc->params.sort_merge_semi_join.key_element_count * sizeof(datum));
+
+	this_state->left_side_equal_tuples_batch = get_new_interim_tuple_store(o->desc->params.sort_merge_semi_join.min_block_size);
+	this_state->right_side_equal_tuples_batch = get_new_interim_tuple_store(o->desc->params.sort_merge_semi_join.min_block_size);
+
+	this_state->curr_left_offset = 0;
+	this_state->curr_right_offset = 0;
+
+	this_state->curr_left_index = 0;
+	this_state->curr_right_index = 0;
+
+	this_state->curr_left_matched = 0;
 
 	this_state->left_key_dtis = malloc(sizeof(data_type_info*) * o->desc->params.sort_merge_semi_join.key_element_count);
 	for(uint32_t j = 0; j < o->desc->params.sort_merge_semi_join.key_element_count; j++)
