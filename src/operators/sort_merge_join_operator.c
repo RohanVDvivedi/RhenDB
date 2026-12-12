@@ -24,13 +24,6 @@ struct op_state
 	datum* left_tuple_key_datums;
 	datum* right_tuple_key_datums;
 
-	int stage;
-
-	// stage 0
-
-	uint64_t curr_left_first_batch_index; // index into left_side_equal_first_batch
-	uint64_t curr_right_first_batch_index; // index into right_side_equal_first_batch
-
 	uint64_t left_first_batch_size;
 	uint64_t right_first_batch_size;
 
@@ -40,20 +33,15 @@ struct op_state
 	datum* left_side_first_tuple_key_datums; // points to the key datums of left_side_equal_first_batch
 	datum* right_side_first_tuple_key_datums; // points to the key datums of right_side_equal_first_batch
 
-	// stage 0 -> loop left_side_equal_first_batch and right_side_equal_first_batch
-	// stage 1 -> loop left_side_equal_first_batch and right_side_equal_tuples_batch
-	// stage 2 -> loop left_side_equal_tuples_batch and right_side_equal_first_batch
-	// stage 3 -> loop left_side_equal_tuples_batch and right_side_equal_tuples_batch
-
-	// embed_regions[0] is the append cursor
+	// embed_regions[0] is the append/read cursor
 	interim_tuple_store* left_side_equal_tuples_batch;
 	interim_tuple_store* right_side_equal_tuples_batch;
 
-	uint64_t curr_left_block_offset;
-	uint64_t curr_right_block_offset;
-
 	uint64_t curr_left_offset;
 	uint64_t curr_right_offset;
+
+	uint64_t curr_left_index;
+	uint64_t curr_right_index;
 
 	// derieved information
 	const data_type_info** left_key_dtis;
@@ -199,25 +187,7 @@ static void* next_tuple(operator* o, int* error_code)
 				{
 					void* out = NULL;
 					if(DOES_IT_PRESERVE_LEFT(o->desc->params.sort_merge_join.ptype))
-					{
-						int join_expr_match = 1;
-						if(o->desc->params.sort_merge_join.join_expr != NULL)
-						{
-							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, this_state->left_tuple, NULL);
-
-							int expr_error_code = 0;
-							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
-							if(expr_error_code)
-							{
-								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
-								o->destroy_state(o);
-								return NULL;
-							}
-						}
-
-						if(join_expr_match)
-							out = produce_join_result(o, this_state->left_tuple, NULL);
-					}
+						out = produce_join_result(o, this_state->left_tuple, NULL);
 					free(this_state->left_tuple);
 					this_state->left_tuple = NULL;
 					if(out != NULL)
@@ -228,25 +198,7 @@ static void* next_tuple(operator* o, int* error_code)
 				{
 					void* out = NULL;
 					if(DOES_IT_PRESERVE_RIGHT(o->desc->params.sort_merge_join.ptype))
-					{
-						int join_expr_match = 1;
-						if(o->desc->params.sort_merge_join.join_expr != NULL)
-						{
-							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, NULL, this_state->right_tuple);
-
-							int expr_error_code = 0;
-							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
-							if(expr_error_code)
-							{
-								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
-								o->destroy_state(o);
-								return NULL;
-							}
-						}
-
-						if(join_expr_match)
-							out = produce_join_result(o, NULL, this_state->right_tuple);
-					}
+						out = produce_join_result(o, NULL, this_state->right_tuple);
 					free(this_state->right_tuple);
 					this_state->right_tuple = NULL;
 					if(out != NULL)
@@ -366,11 +318,9 @@ static void* next_tuple(operator* o, int* error_code)
 
 					// runs are built now we iterate over them
 
-					this_state->stage = 0;
+					this_state->curr_left_index = 0;
 
-					this_state->curr_left_first_batch_index = 0;
-
-					this_state->curr_right_first_batch_index = 0;
+					this_state->curr_right_index = 0;
 				}
 			}
 		}
@@ -722,11 +672,6 @@ void open_sort_merge_join_operator(operator* o)
 	this_state->left_tuple_key_datums = malloc(o->desc->params.sort_merge_join.key_element_count * sizeof(datum));
 	this_state->right_tuple_key_datums = malloc(o->desc->params.sort_merge_join.key_element_count * sizeof(datum));
 
-	this_state->stage = 0;
-
-	this_state->curr_left_first_batch_index = 0;
-	this_state->curr_right_first_batch_index = 0;
-
 	this_state->left_first_batch_size = 0;
 	this_state->right_first_batch_size = 0;
 
@@ -739,11 +684,11 @@ void open_sort_merge_join_operator(operator* o)
 	this_state->left_side_equal_tuples_batch = get_new_interim_tuple_store(o->desc->params.sort_merge_join.min_block_size);
 	this_state->right_side_equal_tuples_batch = get_new_interim_tuple_store(o->desc->params.sort_merge_join.min_block_size);
 
-	this_state->curr_left_block_offset = 0;
-	this_state->curr_right_block_offset = 0;
-
 	this_state->curr_left_offset = 0;
 	this_state->curr_right_offset = 0;
+
+	this_state->curr_left_index = 0;
+	this_state->curr_right_index = 0;
 
 	this_state->left_key_dtis = malloc(sizeof(data_type_info*) * o->desc->params.sort_merge_join.key_element_count);
 	for(uint32_t j = 0; j < o->desc->params.sort_merge_join.key_element_count; j++)
