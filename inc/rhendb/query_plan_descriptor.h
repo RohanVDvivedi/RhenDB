@@ -236,6 +236,7 @@ struct sort_merge_semi_join_operator_params
 	compare_direction* key_compare_direction;
 	uint32_t key_element_count;
 	semi_join_type stype;
+	uint32_t min_block_size;
 	sql_expression* join_expr; // optional conjunction
 };
 
@@ -473,7 +474,7 @@ operator_desc* insert_hash_join_operator_descriptor(query_plan_desc* qpd, operat
 
 operator_desc* insert_block_nested_loop_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, operator_desc* right_input_operator_desc, sql_expression* join_expr, semi_join_type stype, uint32_t min_block_size);
 
-operator_desc* insert_sort_merge_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const positional_accessor* left_key_element_ids, operator_desc* right_input_operator_desc, const positional_accessor* right_key_element_ids, const compare_direction* key_compare_direction, uint32_t key_element_count, semi_join_type stype, sql_expression* join_expr);
+operator_desc* insert_sort_merge_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const positional_accessor* left_key_element_ids, operator_desc* right_input_operator_desc, const positional_accessor* right_key_element_ids, const compare_direction* key_compare_direction, uint32_t key_element_count, semi_join_type stype, uint32_t min_block_size, sql_expression* join_expr);
 operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const positional_accessor* left_key_element_ids, operator_desc* right_input_operator_desc, const positional_accessor* right_key_element_ids, uint32_t key_element_count, semi_join_type stype, uint32_t min_part_size, sql_expression* join_expr);
 
 operator_desc* insert_hash_set_ops_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, operator_desc* right_input_operator_desc, set_ops_type sotype, uint32_t min_part_size);
