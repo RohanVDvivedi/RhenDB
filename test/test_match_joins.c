@@ -126,89 +126,71 @@ int main(int argc, char** argv)
 	}
 
 
-	query_plan* qp1 = get_new_query_plan(qpd1);
-	query_plan* qp2 = get_new_query_plan(qpd2);
-	query_plan* qp3 = get_new_query_plan(qpd3);
+	query_plan* qp[] = {get_new_query_plan(qpd1), get_new_query_plan(qpd2), get_new_query_plan(qpd3)};
+
+	#define QP_COUNT (sizeof(qp)/sizeof(qp[0]))
 
 	uint64_t matches_count = 0;
 	while(1)
 	{
-		int error_code1 = 0;
-		void* tuple1 = next_tuple_from_query_plan(qp1, &error_code1);
+		int error_codes[QP_COUNT] = {0};
+		void* tuples[QP_COUNT] = {0};
 
-		int error_code2 = 0;
-		void* tuple2 = next_tuple_from_query_plan(qp2, &error_code2);
+		for(int i = 0; i < QP_COUNT; i++)
+			tuples[i] = next_tuple_from_query_plan(qp[i], &(error_codes[i]));
 
-		int error_code3 = 0;
-		void* tuple3 = next_tuple_from_query_plan(qp3, &error_code3);
+		int null_tuples = 0;
+		for(int i = 0; i < QP_COUNT; i++)
+			null_tuples += (tuples[i] == NULL);
 
-		if(tuple1 == NULL && tuple2 == NULL && tuple3 == NULL)
+		if(null_tuples == QP_COUNT)
 		{
 			printf("%"PRIu64" all matched\n", matches_count);
 			break;
 		}
 
-		if(tuple1 == NULL || tuple2 == NULL || tuple3 == NULL)
+		if(null_tuples > 0)
 		{
 			printf("only %"PRIu64" all matched\n", matches_count);
 
-			printf("tuple1 : ");
-			if(tuple1 != NULL)
+			for(int i = 0; i < QP_COUNT; i++)
 			{
-				print_tuple(tuple1, qp1->desc->output_tuple_def);
-				printf("\n");
+				printf("tuple%d : ", i);
+				if(tuples[i] != NULL)
+				{
+					print_tuple(tuples[i], qp[i]->desc->output_tuple_def);
+					printf("\n");
+				}
+				else
+					printf("NULL\n");
 			}
-			else
-				printf("NULL\n");
 
-			printf("tuple2 : ");
-			if(tuple2 != NULL)
-			{
-				print_tuple(tuple2, qp2->desc->output_tuple_def);
-				printf("\n");
-			}
-			else
-				printf("NULL\n");
-
-			printf("tuple3 : ");
-			if(tuple3 != NULL)
-			{
-				print_tuple(tuple3, qp3->desc->output_tuple_def);
-				printf("\n");
-			}
-			else
-				printf("NULL\n");
-
-			if(tuple1 != NULL)
-				free(tuple1);
-			if(tuple2 != NULL)
-				free(tuple2);
-			if(tuple3 != NULL)
-				free(tuple3);
+			for(int i = 0; i < QP_COUNT; i++)
+				free(tuples[i]);
 
 			break;
 		}
 
-		if(0 == compare_tuples_rhendb(tuple1, qp1->desc->output_tuple_def, &SELF, tuple2, qp2->desc->output_tuple_def, &SELF, NULL, 1, &tx) &&
-			0 == compare_tuples_rhendb(tuple2, qp2->desc->output_tuple_def, &SELF, tuple3, qp3->desc->output_tuple_def, &SELF, NULL, 1, &tx))
+		int equal_tuples = 1;
+		for(int i = 1; i < QP_COUNT; i++)
+			equal_tuples += (0 == compare_tuples_rhendb(tuples[i-1], qp[i-1]->desc->output_tuple_def, &SELF, tuples[i], qp[i]->desc->output_tuple_def, &SELF, NULL, 1, &tx));
+
+		if(equal_tuples == QP_COUNT)
 			matches_count++;
 		else
 		{
 			printf("only %"PRIu64" all matched\n", matches_count);
-			print_tuple(tuple1, qp1->desc->output_tuple_def);
-			print_tuple(tuple2, qp2->desc->output_tuple_def);
-			print_tuple(tuple3, qp3->desc->output_tuple_def);
+			for(int i = 0; i < QP_COUNT; i++)
+				print_tuple(tuples[i], qp[i]->desc->output_tuple_def);
 			break;
 		}
 
-		free(tuple1);
-		free(tuple2);
-		free(tuple3);
+		for(int i = 0; i < QP_COUNT; i++)
+			free(tuples[i]);
 	}
 
-	destroy_query_plan(qp1);
-	destroy_query_plan(qp2);
-	destroy_query_plan(qp3);
+	for(int i = 0; i < sizeof(qp) / sizeof(qp[0]); i++)
+		destroy_query_plan(qp[i]);
 
 	destroy_query_plan_descriptor(qpd1);
 	destroy_query_plan_descriptor(qpd2);
