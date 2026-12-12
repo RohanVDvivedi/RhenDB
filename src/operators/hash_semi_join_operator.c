@@ -1,12 +1,10 @@
 #include<rhendb/query_plan.h>
+#include<rhendb/operator_error_codes.h>
 
 #include<rhendb/cash_table.h>
 #include<rhendb/grash_table.h>
 
 #include<rhendb/join_type.h>
-
-#define INIT_BUCKET_COUNT 64
-#define MAX_LOAD_FACTOR 1.3
 
 typedef struct op_state op_state;
 struct op_state
@@ -20,6 +18,9 @@ struct op_state
 	// in_memory state
 
 	cash_table* right_cash;
+	cash_table_entry* right_it;
+	void* left_tuple;
+	unsigned int did_left_tuple_ever_matched:1;
 
 	// spilling state
 
@@ -35,6 +36,9 @@ struct op_state
 
 	uint64_t left_curr_node_offset;
 	uint64_t right_curr_node_offset;
+
+	void* left_tuple_curr_node;
+	unsigned int did_left_tuple_curr_node_ever_matched:1;
 
 	// probe key
 
@@ -79,14 +83,10 @@ static void* next_tuple(operator* o, int* error_code)
 			{
 				if(this_state->right_cash != NULL)
 				{
-					int inserted = 0;
 					cash_table_entry* e = get_new_cash_table_value_own(this_state->right_cash, right_tuple, 0);
-					if(find_equals_in_cash_table(this_state->right_cash, e) == NULL)
-						inserted = insert_in_cash_table(this_state->right_cash, e);
-					else
-						delete_cash_table_entry(e);
+					insert_in_cash_table(this_state->right_cash, e);
 
-					if(inserted && o->desc->params.hash_semi_join.min_part_size < this_state->right_cash->memory_utilization)
+					if(o->desc->params.hash_semi_join.min_part_size < this_state->right_cash->memory_utilization)
 					{
 						// initialize probe side partition also, then create right_grash (that we will be actively inserting to)
 						this_state->left_grash = get_new_grash_table(this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, o->desc->params.hash_semi_join.key_element_count, o->desc->params.hash_semi_join.min_part_size, o->self_query_plan->desc->curr_tx);
@@ -118,46 +118,85 @@ static void* next_tuple(operator* o, int* error_code)
 	{
 		while(this_state->left_input_operator != NULL)
 		{
-			// get left side tuple for probing the hash table
-			void* left_tuple = this_state->left_input_operator->next_tuple(this_state->left_input_operator, error_code);
-			if(left_tuple == NULL)
+			if(this_state->left_tuple == NULL)
 			{
-				if(*error_code)
+				// get left side tuple for probing the hash table
+				this_state->left_tuple = this_state->left_input_operator->next_tuple(this_state->left_input_operator, error_code);
+				if(this_state->left_tuple == NULL)
 				{
-					o->destroy_state(o);
-					return NULL;
+					if(*error_code)
+					{
+						o->destroy_state(o);
+						return NULL;
+					}
+					this_state->left_input_operator->destroy_state(this_state->left_input_operator);
+					this_state->left_input_operator = NULL;
+					break;
 				}
-				this_state->left_input_operator->destroy_state(this_state->left_input_operator);
-				this_state->left_input_operator = NULL;
-				break;
+
+				if(this_state->is_valid_left_probe_key)
+					reset_cash_table_key(&(this_state->left_probe_key), this_state->right_cash, this_state->left_tuple, this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, 0);
+				else
+				{
+					this_state->left_probe_key = get_new_cash_table_key(this_state->right_cash, this_state->left_tuple, this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, 0);
+					this_state->is_valid_left_probe_key = 1;
+				}
+				this_state->did_left_tuple_ever_matched = 0;
+
+				this_state->right_it = find_equals_in_cash_table(this_state->right_cash, &(this_state->left_probe_key));
 			}
 
-			if(this_state->is_valid_left_probe_key)
-				reset_cash_table_key(&(this_state->left_probe_key), this_state->right_cash, left_tuple, this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, 0);
-			else
+			// only comes here, if we have a valid left_tuple and the right_it matching
+			while(this_state->right_it != NULL && this_state->did_left_tuple_ever_matched == 0)
 			{
-				this_state->left_probe_key = get_new_cash_table_key(this_state->right_cash, left_tuple, this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, 0);
-				this_state->is_valid_left_probe_key = 1;
+				int join_expr_match = 1;
+				if(o->desc->params.hash_semi_join.join_expr != NULL)
+				{
+					set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, this_state->left_tuple, this_state->right_it->as_value.value);
+
+					int expr_error_code = 0;
+					join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.hash_semi_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
+					if(expr_error_code)
+					{
+						(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
+						o->destroy_state(o);
+						return NULL;
+					}
+				}
+
+				if(join_expr_match)
+					this_state->did_left_tuple_ever_matched = 1;
+
+				this_state->right_it = next_equals_in_cash_table(this_state->right_cash, this_state->right_it);
 			}
 
-			int left_key_exists_in_right = (NULL != find_equals_in_cash_table(this_state->right_cash, &(this_state->left_probe_key)));
-
+			// we are done with this particular left side tuple
 			void* output_tuple = NULL;
-			if(left_key_exists_in_right)
+			if(this_state->did_left_tuple_ever_matched)
 			{
 				if(DOES_PRODUCE_MATCHED_LEFT_TUPLES(o->desc->params.hash_semi_join.stype))
-					output_tuple = left_tuple;
+				{
+					output_tuple = this_state->left_tuple;
+					this_state->left_tuple = NULL;
+				}
 			}
 			else
 			{
 				if(DOES_PRODUCE_UN_MATCHED_LEFT_TUPLES(o->desc->params.hash_semi_join.stype))
-					output_tuple = left_tuple;
+				{
+					output_tuple = this_state->left_tuple;
+					this_state->left_tuple = NULL;
+				}
+			}
+
+			if(this_state->left_tuple != NULL)
+			{
+				free(this_state->left_tuple);
+				this_state->left_tuple = NULL;
 			}
 
 			if(output_tuple != NULL)
 				return output_tuple;
-			else
-				free(left_tuple);
 		}
 
 		// completed
@@ -288,7 +327,7 @@ static void* next_tuple(operator* o, int* error_code)
 		// process both the this_state->right_curr_node and this_state->left_curr_node
 		if(this_state->right_grash_index == NULL)
 		{
-			this_state->right_grash_index = index_grash_table_node(this_state->right_grash, this_state->right_curr_node, 1); // make sure we have a small unique index
+			this_state->right_grash_index = index_grash_table_node(this_state->right_grash, this_state->right_curr_node, 0);
 
 			open_file_for_interim_tuple_store(this_state->left_curr_node->partition);
 
@@ -298,53 +337,81 @@ static void* next_tuple(operator* o, int* error_code)
 
 		while(this_state->left_curr_node_offset < this_state->left_curr_node->partition->next_tuple_offset)
 		{
-			uint64_t hash_value = 0;
+			if(this_state->right_it == NULL)
 			{
-				const data_type_info* dti_temp = NULL;
-				datum uval;
-				get_value_from_element_from_tuple(&uval, &dti_temp, &(this_state->left_grash->hash_def), SELF, this_state->left_curr_node->partition->embed_regions[0].tuple);
-				hash_value = uval.uint_value;
+				uint64_t hash_value = 0;
+				{
+					const data_type_info* dti_temp = NULL;
+					datum uval;
+					get_value_from_element_from_tuple(&uval, &dti_temp, &(this_state->left_grash->hash_def), SELF, this_state->left_curr_node->partition->embed_regions[0].tuple);
+					hash_value = uval.uint_value;
+				}
+
+				this_state->left_curr_node_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_curr_node->partition->embed_regions[0]));
+				mmap_for_reading_tuple(this_state->left_curr_node->partition, &(this_state->left_curr_node->partition->embed_regions[0]), this_state->left_curr_node_offset, &(this_state->left_tuple_def->size_def), o->desc->params.hash_semi_join.min_part_size);
+				this_state->left_tuple_curr_node = this_state->left_curr_node->partition->embed_regions[0].tuple;
+
+				if(this_state->is_valid_left_probe_key)
+					reset_cash_table_key(&(this_state->left_probe_key), this_state->right_grash_index, this_state->left_tuple_curr_node, this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, hash_value);
+				else
+				{
+					this_state->left_probe_key = get_new_cash_table_key(this_state->right_grash_index, this_state->left_tuple_curr_node, this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, hash_value);
+					this_state->is_valid_left_probe_key = 1;
+				}
+				this_state->did_left_tuple_curr_node_ever_matched = 0;
+
+				this_state->right_it = find_equals_in_cash_table(this_state->right_grash_index, &(this_state->left_probe_key));
 			}
 
-			this_state->left_curr_node_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_curr_node->partition->embed_regions[0]));
-			mmap_for_reading_tuple(this_state->left_curr_node->partition, &(this_state->left_curr_node->partition->embed_regions[0]), this_state->left_curr_node_offset, &(this_state->left_tuple_def->size_def), o->desc->params.hash_semi_join.min_part_size);
-			void* left_tuple = this_state->left_curr_node->partition->embed_regions[0].tuple;
-
-			if(this_state->is_valid_left_probe_key)
-				reset_cash_table_key(&(this_state->left_probe_key), this_state->right_grash_index, left_tuple, this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, hash_value);
-			else
+			// only comes here, if we have a valid left_tuple and the right_it matching
+			while(this_state->right_it != NULL && this_state->did_left_tuple_curr_node_ever_matched == 0)
 			{
-				this_state->left_probe_key = get_new_cash_table_key(this_state->right_grash_index, left_tuple, this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, hash_value);
-				this_state->is_valid_left_probe_key = 1;
-			}
+				int join_expr_match = 1;
+				if(o->desc->params.hash_semi_join.join_expr != NULL)
+				{
+					set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, this_state->left_tuple_curr_node, this_state->right_it->as_value.value);
 
-			int left_key_exists_in_right = (NULL != find_equals_in_cash_table(this_state->right_grash_index, &(this_state->left_probe_key)));
+					int expr_error_code = 0;
+					join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.hash_semi_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
+					if(expr_error_code)
+					{
+						(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
+						o->destroy_state(o);
+						return NULL;
+					}
+				}
+
+				if(join_expr_match)
+					this_state->did_left_tuple_curr_node_ever_matched = 1;
+
+				this_state->right_it = next_equals_in_cash_table(this_state->right_grash_index, this_state->right_it);
+			}
 
 			void* output_tuple = NULL;
-			if(left_key_exists_in_right)
+			if(this_state->did_left_tuple_curr_node_ever_matched)
 			{
 				if(DOES_PRODUCE_MATCHED_LEFT_TUPLES(o->desc->params.hash_semi_join.stype))
 				{
-					uint32_t left_tuple_size = get_tuple_size(this_state->left_tuple_def, left_tuple);
+					uint32_t left_tuple_size = get_tuple_size(this_state->left_tuple_def, this_state->left_tuple_curr_node);
 					output_tuple = malloc(left_tuple_size);
-					memmove(output_tuple, left_tuple, left_tuple_size);
+					memmove(output_tuple, this_state->left_tuple_curr_node, left_tuple_size);
 				}
 			}
 			else
 			{
 				if(DOES_PRODUCE_UN_MATCHED_LEFT_TUPLES(o->desc->params.hash_semi_join.stype))
 				{
-					uint32_t left_tuple_size = get_tuple_size(this_state->left_tuple_def, left_tuple);
+					uint32_t left_tuple_size = get_tuple_size(this_state->left_tuple_def, this_state->left_tuple_curr_node);
 					output_tuple = malloc(left_tuple_size);
-					memmove(output_tuple, left_tuple, left_tuple_size);
+					memmove(output_tuple, this_state->left_tuple_curr_node, left_tuple_size);
 				}
 			}
 
 			this_state->left_curr_node_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_curr_node->partition->embed_regions[0]));
 			mmap_for_reading_tuple(this_state->left_curr_node->partition, &(this_state->left_curr_node->partition->embed_regions[0]), this_state->left_curr_node_offset, &(this_state->left_grash->hash_def.size_def), o->desc->params.hash_semi_join.min_part_size);
-			left_tuple = NULL;
+			this_state->left_tuple_curr_node = NULL;
 
-			if(output_tuple != NULL) // if output_tuple is set, clone it and return it
+			if(output_tuple != NULL)
 				return output_tuple;
 		}
 
@@ -379,6 +446,9 @@ static void destroy_state(operator* o)
 		if(this_state->right_cash != NULL)
 			delete_cash_table(this_state->right_cash);
 
+		if(this_state->left_tuple != NULL)
+			free(this_state->left_tuple);
+
 		if(this_state->right_grash_index != NULL)
 			delete_cash_table(this_state->right_grash_index);
 
@@ -409,6 +479,8 @@ void open_hash_semi_join_operator(operator* o)
 	this_state->right_tuple_def = this_state->right_input_operator->desc->output_tuple_def;
 
 	this_state->right_cash = get_new_cash_table(100, this_state->right_tuple_def, o->desc->params.hash_semi_join.right_key_element_ids, o->desc->params.hash_semi_join.key_element_count, o->self_query_plan->desc->curr_tx);
+	this_state->right_it = NULL;
+	this_state->left_tuple = NULL;
 
 	this_state->right_grash = NULL;
 	this_state->left_grash = NULL;
@@ -422,6 +494,8 @@ void open_hash_semi_join_operator(operator* o)
 
 	this_state->left_curr_node_offset = 0;
 	this_state->right_curr_node_offset = 0;
+
+	this_state->left_tuple_curr_node = NULL;
 
 	this_state->is_valid_left_probe_key = 0;
 

@@ -1642,7 +1642,7 @@ operator_desc* insert_block_nested_loop_semi_join_operator_descriptor(query_plan
 	return d;
 }
 
-operator_desc* insert_sort_merge_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const positional_accessor* left_key_element_ids, operator_desc* right_input_operator_desc, const positional_accessor* right_key_element_ids, const compare_direction* key_compare_direction, uint32_t key_element_count, semi_join_type stype)
+operator_desc* insert_sort_merge_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const positional_accessor* left_key_element_ids, operator_desc* right_input_operator_desc, const positional_accessor* right_key_element_ids, const compare_direction* key_compare_direction, uint32_t key_element_count, semi_join_type stype, sql_expression* join_expr)
 {
 	if(left_input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, left_input_operator_desc) || right_input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, right_input_operator_desc))
 	{
@@ -1679,12 +1679,36 @@ operator_desc* insert_sort_merge_semi_join_operator_descriptor(query_plan_desc* 
 		}
 	}
 
-	operator_resource_counter result = {.buffer_counter = has_extended_type_info3(left_input_tuple_def, key_element_count, left_key_element_ids, PERSISTENT_EXT_SUB_TYPE) + has_extended_type_info3(right_input_tuple_def, key_element_count, right_key_element_ids, PERSISTENT_EXT_SUB_TYPE), .job_counter = 1};
+	sql_expr_eval_context ec;
+	int has_expr_eval_context = 0;
+	int has_reference_to_extended_type = 0;
+	if(join_expr != NULL)
+	{
+		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+
+		int error_code = 0;
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		{
+			printf("type validation errored for sort_merge_semi_join_operator_descriptor : %d\n", error_code);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			return NULL;
+		}
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
+
+		has_expr_eval_context = 1;
+	}
+
+	operator_resource_counter result = {.buffer_counter = max(has_extended_type_info3(left_input_tuple_def, key_element_count, left_key_element_ids, PERSISTENT_EXT_SUB_TYPE) + has_extended_type_info3(right_input_tuple_def, key_element_count, right_key_element_ids, PERSISTENT_EXT_SUB_TYPE), has_reference_to_extended_type * 2), .job_counter = 1};
 
 	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_SORT_MERGE_SEMI_JOIN);
-	d->params.sort_merge_semi_join = (sort_merge_semi_join_operator_params){left_input_operator_desc->index, deep_clone_positional_accessors(left_key_element_ids, key_element_count), right_input_operator_desc->index, deep_clone_positional_accessors(right_key_element_ids, key_element_count), deep_clone_compare_directions(key_compare_direction, key_element_count), key_element_count, stype};
+	d->params.sort_merge_semi_join = (sort_merge_semi_join_operator_params){left_input_operator_desc->index, deep_clone_positional_accessors(left_key_element_ids, key_element_count), right_input_operator_desc->index, deep_clone_positional_accessors(right_key_element_ids, key_element_count), deep_clone_compare_directions(key_compare_direction, key_element_count), key_element_count, stype, join_expr};
 	d->output_tuple_def = left_input_tuple_def;
 	d->resource_counter = result;
+	if(has_expr_eval_context)
+	{
+		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
+		*(d->expr_eval_context) = ec;
+	}
 
 	left_input_operator_desc->consumers_count++;
 	right_input_operator_desc->consumers_count++;
@@ -1694,7 +1718,7 @@ operator_desc* insert_sort_merge_semi_join_operator_descriptor(query_plan_desc* 
 	return d;
 }
 
-operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const positional_accessor* left_key_element_ids, operator_desc* right_input_operator_desc, const positional_accessor* right_key_element_ids, uint32_t key_element_count, semi_join_type stype, uint32_t min_part_size)
+operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const positional_accessor* left_key_element_ids, operator_desc* right_input_operator_desc, const positional_accessor* right_key_element_ids, uint32_t key_element_count, semi_join_type stype, uint32_t min_part_size, sql_expression* join_expr)
 {
 	if(left_input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, left_input_operator_desc) || right_input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, right_input_operator_desc))
 	{
@@ -1737,15 +1761,39 @@ operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, o
 		}
 	}
 
+	sql_expr_eval_context ec;
+	int has_expr_eval_context = 0;
+	int has_reference_to_extended_type = 0;
+	if(join_expr != NULL)
+	{
+		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+
+		int error_code = 0;
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		{
+			printf("type validation errored for hash_semi_join_operator_descriptor : %d\n", error_code);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			return NULL;
+		}
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
+
+		has_expr_eval_context = 1;
+	}
+
 	uint64_t left_side_buffers = has_extended_type_info3(left_input_tuple_def, key_element_count, left_key_element_ids, PERSISTENT_EXT_SUB_TYPE);
 	uint64_t right_side_buffers = has_extended_type_info3(right_input_tuple_def, key_element_count, right_key_element_ids, PERSISTENT_EXT_SUB_TYPE);
 
-	operator_resource_counter result = {.buffer_counter = max(2 * right_side_buffers, left_side_buffers + right_side_buffers)};
+	operator_resource_counter result = {.buffer_counter = max(max(2 * right_side_buffers, left_side_buffers + right_side_buffers), 2 * has_reference_to_extended_type)};
 
 	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_HASH_SEMI_JOIN);
-	d->params.hash_semi_join = (hash_semi_join_operator_params){left_input_operator_desc->index, deep_clone_positional_accessors(left_key_element_ids, key_element_count), right_input_operator_desc->index, deep_clone_positional_accessors(right_key_element_ids, key_element_count), key_element_count, stype, min_part_size};
+	d->params.hash_semi_join = (hash_semi_join_operator_params){left_input_operator_desc->index, deep_clone_positional_accessors(left_key_element_ids, key_element_count), right_input_operator_desc->index, deep_clone_positional_accessors(right_key_element_ids, key_element_count), key_element_count, stype, min_part_size, join_expr};
 	d->output_tuple_def = left_input_tuple_def;
 	d->resource_counter = result;
+	if(has_expr_eval_context)
+	{
+		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
+		*(d->expr_eval_context) = ec;
+	}
 
 	left_input_operator_desc->consumers_count++;
 	right_input_operator_desc->consumers_count++;

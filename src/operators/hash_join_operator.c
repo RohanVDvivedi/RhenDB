@@ -171,21 +171,6 @@ static void* next_tuple(operator* o, int* error_code)
 				this_state->did_left_tuple_ever_matched = 0;
 
 				this_state->right_it = find_equals_in_cash_table(this_state->right_cash, &(this_state->left_probe_key));
-
-				if(this_state->right_it == NULL) // nothing matches this tuple
-				{
-					void* output_tuple = NULL;
-					if(DOES_IT_PRESERVE_LEFT(o->desc->params.hash_join.ptype))
-						output_tuple = produce_join_result(o, this_state->left_tuple, NULL);
-
-					free(this_state->left_tuple);
-					this_state->left_tuple = NULL;
-
-					if(output_tuple)
-						return output_tuple;
-
-					continue;
-				}
 			}
 			else
 			{
@@ -420,22 +405,6 @@ static void* next_tuple(operator* o, int* error_code)
 				this_state->did_left_tuple_curr_node_ever_matched = 0;
 
 				this_state->right_it = find_equals_in_cash_table(this_state->right_grash_index, &(this_state->left_probe_key));
-
-				if(this_state->right_it == NULL)
-				{
-					void* output_tuple = NULL;
-					if(DOES_IT_PRESERVE_LEFT(o->desc->params.hash_join.ptype))
-						output_tuple = produce_join_result(o, this_state->left_tuple_curr_node, NULL);
-
-					this_state->left_curr_node_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_curr_node->partition->embed_regions[0]));
-					mmap_for_reading_tuple(this_state->left_curr_node->partition, &(this_state->left_curr_node->partition->embed_regions[0]), this_state->left_curr_node_offset, &(this_state->left_grash->hash_def.size_def), o->desc->params.hash_join.min_part_size);
-					this_state->left_tuple_curr_node = NULL;
-
-					if(output_tuple)
-						return output_tuple;
-
-					continue;
-				}
 			}
 			else
 			{
