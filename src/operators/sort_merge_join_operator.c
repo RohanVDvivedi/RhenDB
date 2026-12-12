@@ -384,7 +384,6 @@ static void* next_tuple(operator* o, int* error_code)
 						}
 					}
 
-					this_state->curr_left_matched = 0;
 					this_state->curr_right_index++;
 					if(this_state->curr_right_index <= get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
 						this_state->curr_right_offset = 0;
@@ -399,6 +398,9 @@ static void* next_tuple(operator* o, int* error_code)
 				if(DOES_IT_PRESERVE_LEFT(o->desc->params.sort_merge_join.ptype) && this_state->curr_left_matched == 0)
 					output_tuple = produce_join_result(o, left_tuple, NULL);
 
+				this_state->curr_right_index = 0;
+
+				this_state->curr_left_matched = 0;
 				this_state->curr_left_index++;
 				if(this_state->curr_left_index <= get_element_count_arraylist(&(this_state->left_side_equal_first_batch)))
 					this_state->curr_left_offset = 0;
@@ -428,7 +430,6 @@ static void* next_tuple(operator* o, int* error_code)
 					if(DOES_IT_PRESERVE_RIGHT(o->desc->params.sort_merge_join.ptype) && get_bit(this_state->right_matched_bitmap, this_state->curr_right_index) == 0)
 						output_tuple = produce_join_result(o, NULL, right_tuple);
 
-					this_state->curr_left_matched = 0;
 					this_state->curr_right_index++;
 					if(this_state->curr_right_index <= get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
 						this_state->curr_right_offset = 0;
