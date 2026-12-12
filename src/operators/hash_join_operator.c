@@ -173,25 +173,7 @@ static void* next_tuple(operator* o, int* error_code)
 				{
 					void* output_tuple = NULL;
 					if(DOES_IT_PRESERVE_LEFT(o->desc->params.hash_join.ptype))
-					{
-						int join_expr_match = 1;
-						if(o->desc->params.hash_join.join_expr != NULL)
-						{
-							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, this_state->left_tuple, NULL);
-
-							int expr_error_code = 0;
-							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.hash_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
-							if(expr_error_code)
-							{
-								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
-								o->destroy_state(o);
-								return NULL;
-							}
-						}
-
-						if(join_expr_match)
-							output_tuple = produce_join_result(o, this_state->left_tuple, NULL);
-					}
+						output_tuple = produce_join_result(o, this_state->left_tuple, NULL);
 
 					free(this_state->left_tuple);
 					this_state->left_tuple = NULL;
@@ -254,25 +236,7 @@ static void* next_tuple(operator* o, int* error_code)
 			while(this_state->right_it != NULL)
 			{
 				if(this_state->right_it->as_value.state_u == 0) // this right tuple was never picked
-				{
-					int join_expr_match = 1;
-					if(o->desc->params.hash_join.join_expr != NULL)
-					{
-						set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, NULL, this_state->right_it->as_value.value);
-
-						int expr_error_code = 0;
-						join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.hash_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
-						if(expr_error_code)
-						{
-							(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
-							o->destroy_state(o);
-							return NULL;
-						}
-					}
-
-					if(join_expr_match)
-						return produce_join_result(o, NULL, this_state->right_it->as_value.value);
-				}
+					return produce_join_result(o, NULL, this_state->right_it->as_value.value);
 
 				this_state->right_it = next_all_in_cash_table(this_state->right_cash, this_state->right_it);
 			}
@@ -444,25 +408,7 @@ static void* next_tuple(operator* o, int* error_code)
 				{
 					void* output_tuple = NULL;
 					if(DOES_IT_PRESERVE_LEFT(o->desc->params.hash_join.ptype))
-					{
-						int join_expr_match = 1;
-						if(o->desc->params.hash_join.join_expr != NULL)
-						{
-							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, this_state->left_tuple_curr_node, NULL);
-
-							int expr_error_code = 0;
-							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.hash_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
-							if(expr_error_code)
-							{
-								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
-								o->destroy_state(o);
-								return NULL;
-							}
-						}
-
-						if(join_expr_match)
-							output_tuple = produce_join_result(o, this_state->left_tuple_curr_node, NULL);
-					}
+						output_tuple = produce_join_result(o, this_state->left_tuple_curr_node, NULL);
 
 					this_state->left_curr_node_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_curr_node->partition->embed_regions[0]));
 					mmap_for_reading_tuple(this_state->left_curr_node->partition, &(this_state->left_curr_node->partition->embed_regions[0]), this_state->left_curr_node_offset, &(this_state->left_grash->hash_def.size_def), o->desc->params.hash_join.min_part_size);
@@ -527,25 +473,7 @@ static void* next_tuple(operator* o, int* error_code)
 			while(this_state->right_it != NULL)
 			{
 				if(this_state->right_it->as_value.state_u == 0) // this right tuple was never picked
-				{
-					int join_expr_match = 1;
-					if(o->desc->params.hash_join.join_expr != NULL)
-					{
-						set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, NULL, this_state->right_it->as_value.value);
-
-						int expr_error_code = 0;
-						join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.hash_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
-						if(expr_error_code)
-						{
-							(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
-							o->destroy_state(o);
-							return NULL;
-						}
-					}
-
-					if(join_expr_match)
-						return produce_join_result(o, NULL, this_state->right_it->as_value.value);
-				}
+					return produce_join_result(o, NULL, this_state->right_it->as_value.value);
 
 				this_state->right_it = next_all_in_cash_table(this_state->right_grash_index, this_state->right_it);
 			}
