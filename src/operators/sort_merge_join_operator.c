@@ -344,13 +344,37 @@ static void* next_tuple(operator* o, int* error_code)
 			{
 				while(this_state->curr_left_first_batch_index < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)))
 				{
+					const void* left_tuple = get_from_front_of_arraylist(&(this_state->left_side_equal_first_batch), this_state->curr_left_first_batch_index);
+
 					while(this_state->curr_right_first_batch_index < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
 					{
-						void* output_tuple = produce_join_result(o, get_from_front_of_arraylist(&(this_state->left_side_equal_first_batch), this_state->curr_left_first_batch_index), get_from_front_of_arraylist(&(this_state->right_side_equal_first_batch), this_state->curr_right_first_batch_index));
+						const void* right_tuple = get_from_front_of_arraylist(&(this_state->right_side_equal_first_batch), this_state->curr_right_first_batch_index);
 
-						this_state->curr_right_first_batch_index++;
+						int join_expr_match = 1;
+						if(o->desc->params.sort_merge_join.join_expr != NULL)
+						{
+							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, left_tuple, right_tuple);
 
-						return output_tuple;
+							int expr_error_code = 0;
+							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
+							if(expr_error_code)
+							{
+								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
+								o->destroy_state(o);
+								return NULL;
+							}
+						}
+
+						if(join_expr_match)
+						{
+							void* output_tuple = produce_join_result(o, left_tuple, right_tuple);
+
+							this_state->curr_right_first_batch_index++;
+
+							return output_tuple;
+						}
+						else
+							this_state->curr_right_first_batch_index++;
 					}
 					this_state->curr_right_first_batch_index = 0;
 					this_state->curr_left_first_batch_index++;
@@ -373,11 +397,33 @@ static void* next_tuple(operator* o, int* error_code)
 
 					while(this_state->curr_left_first_batch_index < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)))
 					{
-						void* output_tuple = produce_join_result(o, get_from_front_of_arraylist(&(this_state->left_side_equal_first_batch), this_state->curr_left_first_batch_index), right_tuple);
+						const void* left_tuple = get_from_front_of_arraylist(&(this_state->left_side_equal_first_batch), this_state->curr_left_first_batch_index);
 
-						this_state->curr_left_first_batch_index++;
+						int join_expr_match = 1;
+						if(o->desc->params.sort_merge_join.join_expr != NULL)
+						{
+							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, left_tuple, right_tuple);
 
-						return output_tuple;
+							int expr_error_code = 0;
+							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
+							if(expr_error_code)
+							{
+								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
+								o->destroy_state(o);
+								return NULL;
+							}
+						}
+
+						if(join_expr_match)
+						{
+							void* output_tuple = produce_join_result(o, left_tuple, right_tuple);
+
+							this_state->curr_left_first_batch_index++;
+
+							return output_tuple;
+						}
+						else
+							this_state->curr_left_first_batch_index++;
 					}
 
 					this_state->curr_left_first_batch_index = 0;
@@ -404,11 +450,33 @@ static void* next_tuple(operator* o, int* error_code)
 
 					while(this_state->curr_right_first_batch_index < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
 					{
-						void* output_tuple = produce_join_result(o, left_tuple, get_from_front_of_arraylist(&(this_state->right_side_equal_first_batch), this_state->curr_right_first_batch_index));
+						const void* right_tuple = get_from_front_of_arraylist(&(this_state->right_side_equal_first_batch), this_state->curr_right_first_batch_index);
 
-						this_state->curr_right_first_batch_index++;
+						int join_expr_match = 1;
+						if(o->desc->params.sort_merge_join.join_expr != NULL)
+						{
+							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, left_tuple, right_tuple);
 
-						return output_tuple;
+							int expr_error_code = 0;
+							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
+							if(expr_error_code)
+							{
+								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
+								o->destroy_state(o);
+								return NULL;
+							}
+						}
+
+						if(join_expr_match)
+						{
+							void* output_tuple = produce_join_result(o, left_tuple, right_tuple);
+
+							this_state->curr_right_first_batch_index++;
+
+							return output_tuple;
+						}
+						else
+							this_state->curr_right_first_batch_index++;
 					}
 
 					this_state->curr_right_first_batch_index = 0;
@@ -449,14 +517,39 @@ static void* next_tuple(operator* o, int* error_code)
 							{
 								const void* right_tuple = this_state->right_side_equal_tuples_batch->embed_regions[0].tuple;
 
-								void* output_tuple = produce_join_result(o, left_tuple, right_tuple);
+								int join_expr_match = 1;
+								if(o->desc->params.sort_merge_join.join_expr != NULL)
+								{
+									set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, left_tuple, right_tuple);
 
-								// next tuple in right region, mmap only if it is contained
-								this_state->curr_right_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->right_side_equal_tuples_batch->embed_regions[0]));
-								if(contains_tuple_at_offset_in_interim_tuple_store(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def)))
-									mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
+									int expr_error_code = 0;
+									join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
+									if(expr_error_code)
+									{
+										(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
+										o->destroy_state(o);
+										return NULL;
+									}
+								}
 
-								return output_tuple;
+								if(join_expr_match)
+								{
+									void* output_tuple = produce_join_result(o, left_tuple, right_tuple);
+
+									// next tuple in right region, mmap only if it is contained
+									this_state->curr_right_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->right_side_equal_tuples_batch->embed_regions[0]));
+									if(contains_tuple_at_offset_in_interim_tuple_store(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def)))
+										mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
+
+									return output_tuple;
+								}
+								else
+								{
+									// next tuple in right region, mmap only if it is contained
+									this_state->curr_right_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->right_side_equal_tuples_batch->embed_regions[0]));
+									if(contains_tuple_at_offset_in_interim_tuple_store(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def)))
+										mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
+								}
 							}
 
 							// reset right side, start from beginning of this block
