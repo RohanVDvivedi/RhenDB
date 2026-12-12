@@ -20,6 +20,7 @@ struct op_state
 	cash_table* right_cash;
 	cash_table_entry* right_it;
 	void* left_tuple;
+	unsigned int did_left_tuple_ever_matched:1;
 
 	// spilling state
 
@@ -37,6 +38,7 @@ struct op_state
 	uint64_t right_curr_node_offset;
 
 	void* left_tuple_curr_node;
+	unsigned int did_left_tuple_curr_node_ever_matched:1;
 
 	// probe key
 
@@ -166,6 +168,7 @@ static void* next_tuple(operator* o, int* error_code)
 					this_state->left_probe_key = get_new_cash_table_key(this_state->right_cash, this_state->left_tuple, this_state->left_tuple_def, o->desc->params.hash_join.left_key_element_ids, 0);
 					this_state->is_valid_left_probe_key = 1;
 				}
+				this_state->did_left_tuple_ever_matched = 0;
 
 				this_state->right_it = find_equals_in_cash_table(this_state->right_cash, &(this_state->left_probe_key));
 
@@ -210,15 +213,28 @@ static void* next_tuple(operator* o, int* error_code)
 				if(join_expr_match)
 				{
 					this_state->right_it->as_value.state_u = 1;
+					this_state->did_left_tuple_ever_matched = 1;
 					return produce_join_result(o, this_state->left_tuple, this_state->right_it->as_value.value);
 				}
 			}
 			else // we are done with this particular left side tuple
 			{
-				free(this_state->left_tuple);
-				this_state->left_tuple = NULL;
+				if(DOES_IT_PRESERVE_LEFT(o->desc->params.hash_join.ptype) && this_state->did_left_tuple_ever_matched == 0)
+				{
+					void* output_tuple = produce_join_result(o, this_state->left_tuple, NULL);
 
-				continue;
+					free(this_state->left_tuple);
+					this_state->left_tuple = NULL;
+
+					return output_tuple;
+				}
+				else
+				{
+					free(this_state->left_tuple);
+					this_state->left_tuple = NULL;
+
+					continue;
+				}
 			}
 		}
 
@@ -401,6 +417,7 @@ static void* next_tuple(operator* o, int* error_code)
 					this_state->left_probe_key = get_new_cash_table_key(this_state->right_grash_index, this_state->left_tuple_curr_node, this_state->left_tuple_def, o->desc->params.hash_join.left_key_element_ids, hash_value);
 					this_state->is_valid_left_probe_key = 1;
 				}
+				this_state->did_left_tuple_curr_node_ever_matched = 0;
 
 				this_state->right_it = find_equals_in_cash_table(this_state->right_grash_index, &(this_state->left_probe_key));
 
@@ -446,16 +463,30 @@ static void* next_tuple(operator* o, int* error_code)
 				if(join_expr_match)
 				{
 					this_state->right_it->as_value.state_u = 1;
+					this_state->did_left_tuple_curr_node_ever_matched = 1;
 					return produce_join_result(o, this_state->left_tuple_curr_node, this_state->right_it->as_value.value);
 				}
 			}
 			else // we are done with this particular left side tuple
 			{
-				this_state->left_curr_node_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_curr_node->partition->embed_regions[0]));
-				mmap_for_reading_tuple(this_state->left_curr_node->partition, &(this_state->left_curr_node->partition->embed_regions[0]), this_state->left_curr_node_offset, &(this_state->left_grash->hash_def.size_def), o->desc->params.hash_join.min_part_size);
-				this_state->left_tuple_curr_node = NULL;
+				if(DOES_IT_PRESERVE_LEFT(o->desc->params.hash_join.ptype) && this_state->did_left_tuple_curr_node_ever_matched == 0)
+				{
+					void* output_tuple = produce_join_result(o, this_state->left_tuple_curr_node, NULL);
 
-				continue;
+					this_state->left_curr_node_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_curr_node->partition->embed_regions[0]));
+					mmap_for_reading_tuple(this_state->left_curr_node->partition, &(this_state->left_curr_node->partition->embed_regions[0]), this_state->left_curr_node_offset, &(this_state->left_grash->hash_def.size_def), o->desc->params.hash_join.min_part_size);
+					this_state->left_tuple_curr_node = NULL;
+
+					return output_tuple;
+				}
+				else
+				{
+					this_state->left_curr_node_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_curr_node->partition->embed_regions[0]));
+					mmap_for_reading_tuple(this_state->left_curr_node->partition, &(this_state->left_curr_node->partition->embed_regions[0]), this_state->left_curr_node_offset, &(this_state->left_grash->hash_def.size_def), o->desc->params.hash_join.min_part_size);
+					this_state->left_tuple_curr_node = NULL;
+
+					continue;
+				}
 			}
 		}
 
