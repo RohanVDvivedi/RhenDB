@@ -138,7 +138,7 @@ int main(int argc, char** argv)
 
 		operator_desc* right_sorted = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, right, RECORD_S_KEY_ELEMENT_COUNT, RIGHT_KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 
-		operator_desc* join = insert_sort_merge_semi_join_operator_descriptor(qpd, left_sorted, LEFT_KEY_POS, right_sorted, RIGHT_KEY_POS, CMP_DIR, RECORD_S_KEY_ELEMENT_COUNT, LEFT_SEMI_JOIN);
+		operator_desc* join = insert_sort_merge_semi_join_operator_descriptor(qpd, left_sorted, LEFT_KEY_POS, right_sorted, RIGHT_KEY_POS, CMP_DIR, RECORD_S_KEY_ELEMENT_COUNT, LEFT_SEMI_JOIN, MIN_BLOCK_SIZE, NULL);
 	}
 
 	query_plan* qp = get_new_query_plan(qpd);
