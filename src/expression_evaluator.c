@@ -2066,6 +2066,9 @@ static void* rhendb_get_variable(const dstring* identifier_bytes, const sql_expr
 		return NULL;
 	}
 
+	if(ctx->input_tuple_defs[e->tuple_index] == NULL)
+		return NULL;
+
 	const data_type_info* dti_temp;
 	datum d;
 	if(!get_value_from_element_from_tuple(&d, &dti_temp, ctx->input_tuple_defs[e->tuple_index], e->pa, ctx->input_tuples[e->tuple_index]))
