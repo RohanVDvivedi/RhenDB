@@ -324,70 +324,43 @@ static void* next_tuple(operator* o, int* error_code)
 					this_state->curr_left_index = 0;
 
 					this_state->curr_right_index = 0;
+
+					this_state->curr_left_matched = 0;
+
+					this_state->right_matched_bitmap = malloc(UINT_ALIGN_UP(get_element_count_arraylist(&(this_state->right_side_equal_first_batch)) + this_state->right_side_equal_tuples_batch->tuples_count, 8) / 8);
+					memory_set(this_state->right_matched_bitmap, 0, UINT_ALIGN_UP(get_element_count_arraylist(&(this_state->right_side_equal_first_batch)) + this_state->right_side_equal_tuples_batch->tuples_count, 8) / 8);
 				}
 			}
 		}
 		else
 		{
-			if(this_state->stage == 0)
+			while(this_state->curr_left_index < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)) + this_state->left_side_equal_tuples_batch->tuples_count)
 			{
-				while(this_state->curr_left_first_batch_index < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)))
+				const void* left_tuple = NULL;
+
+				if(this_state->curr_left_index < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)))
+					left_tuple = get_from_front_of_arraylist(&(this_state->left_side_equal_first_batch), this_state->curr_left_index);
+				else
 				{
-					const void* left_tuple = get_from_front_of_arraylist(&(this_state->left_side_equal_first_batch), this_state->curr_left_first_batch_index);
-
-					while(this_state->curr_right_first_batch_index < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
-					{
-						const void* right_tuple = get_from_front_of_arraylist(&(this_state->right_side_equal_first_batch), this_state->curr_right_first_batch_index);
-
-						int join_expr_match = 1;
-						if(o->desc->params.sort_merge_join.join_expr != NULL)
-						{
-							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, left_tuple, right_tuple);
-
-							int expr_error_code = 0;
-							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
-							if(expr_error_code)
-							{
-								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
-								o->destroy_state(o);
-								return NULL;
-							}
-						}
-
-						if(join_expr_match)
-						{
-							void* output_tuple = produce_join_result(o, left_tuple, right_tuple);
-
-							this_state->curr_right_first_batch_index++;
-
-							return output_tuple;
-						}
-						else
-							this_state->curr_right_first_batch_index++;
-					}
-					this_state->curr_right_first_batch_index = 0;
-					this_state->curr_left_first_batch_index++;
+					mmap_for_reading_tuple(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->curr_left_offset, &(this_state->left_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
+					left_tuple = this_state->left_side_equal_tuples_batch->embed_regions[0].tuple;
 				}
 
-				// -- stage completed
-
-				this_state->stage = 1;
-
-				this_state->curr_left_first_batch_index = 0;
-
-				this_state->curr_right_offset = 0;
-				mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
-			}
-			if(this_state->stage == 1)
-			{
-				while(this_state->curr_right_offset < get_total_bytes_in_interim_tuple_store(this_state->right_side_equal_tuples_batch))
+				while(this_state->curr_right_index < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)) + this_state->right_side_equal_tuples_batch->tuples_count)
 				{
-					const void* right_tuple = this_state->right_side_equal_tuples_batch->embed_regions[0].tuple;
+					const void* right_tuple = NULL;
 
-					while(this_state->curr_left_first_batch_index < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)))
+					if(this_state->curr_right_index < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
+						right_tuple = get_from_front_of_arraylist(&(this_state->right_side_equal_first_batch), this_state->curr_right_index);
+					else
 					{
-						const void* left_tuple = get_from_front_of_arraylist(&(this_state->left_side_equal_first_batch), this_state->curr_left_first_batch_index);
+						mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
+						right_tuple = this_state->right_side_equal_tuples_batch->embed_regions[0].tuple;
+					}
 
+					// process
+					void* output_tuple = NULL;
+					{
 						int join_expr_match = 1;
 						if(o->desc->params.sort_merge_join.join_expr != NULL)
 						{
@@ -405,197 +378,85 @@ static void* next_tuple(operator* o, int* error_code)
 
 						if(join_expr_match)
 						{
-							void* output_tuple = produce_join_result(o, left_tuple, right_tuple);
-
-							this_state->curr_left_first_batch_index++;
-
-							return output_tuple;
+							this_state->curr_left_matched = 1;
+							set_bit(this_state->right_matched_bitmap, this_state->curr_right_index);
+							output_tuple = produce_join_result(o, left_tuple, right_tuple);
 						}
-						else
-							this_state->curr_left_first_batch_index++;
 					}
 
-					this_state->curr_left_first_batch_index = 0;
+					this_state->curr_left_matched = 0;
+					this_state->curr_right_index++;
+					if(this_state->curr_right_index <= get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
+						this_state->curr_right_offset = 0;
+					else
+						this_state->curr_right_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->right_side_equal_tuples_batch->embed_regions[0]));
 
-					this_state->curr_right_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->right_side_equal_tuples_batch->embed_regions[0]));
-					if(!mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size))
-						break;
+					if(output_tuple != NULL)
+						return output_tuple;
 				}
 
-				// -- stage completed
+				void* output_tuple = NULL;
+				if(DOES_IT_PRESERVE_LEFT(o->desc->params.sort_merge_join.ptype) && this_state->curr_left_matched == 0)
+					output_tuple = produce_join_result(o, left_tuple, NULL);
 
-				this_state->stage = 2;
-
-				this_state->curr_left_offset = 0;
-				mmap_for_reading_tuple(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->curr_left_offset, &(this_state->left_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
-
-				this_state->curr_right_first_batch_index = 0;
-			}
-			if(this_state->stage == 2)
-			{
-				while(this_state->curr_left_offset < get_total_bytes_in_interim_tuple_store(this_state->left_side_equal_tuples_batch))
-				{
-					const void* left_tuple = this_state->left_side_equal_tuples_batch->embed_regions[0].tuple;
-
-					while(this_state->curr_right_first_batch_index < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
-					{
-						const void* right_tuple = get_from_front_of_arraylist(&(this_state->right_side_equal_first_batch), this_state->curr_right_first_batch_index);
-
-						int join_expr_match = 1;
-						if(o->desc->params.sort_merge_join.join_expr != NULL)
-						{
-							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, left_tuple, right_tuple);
-
-							int expr_error_code = 0;
-							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
-							if(expr_error_code)
-							{
-								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
-								o->destroy_state(o);
-								return NULL;
-							}
-						}
-
-						if(join_expr_match)
-						{
-							void* output_tuple = produce_join_result(o, left_tuple, right_tuple);
-
-							this_state->curr_right_first_batch_index++;
-
-							return output_tuple;
-						}
-						else
-							this_state->curr_right_first_batch_index++;
-					}
-
-					this_state->curr_right_first_batch_index = 0;
-
+				this_state->curr_left_index++;
+				if(this_state->curr_left_index <= get_element_count_arraylist(&(this_state->left_side_equal_first_batch)))
+					this_state->curr_left_offset = 0;
+				else
 					this_state->curr_left_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_side_equal_tuples_batch->embed_regions[0]));
-					if(!mmap_for_reading_tuple(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->curr_left_offset, &(this_state->left_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size))
-						break;
-				}
 
-				// -- stage completed
-
-				this_state->stage = 3;
-
-				this_state->curr_left_offset = 0;
-				this_state->curr_left_block_offset = 0;
-				mmap_for_reading_tuple(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->curr_left_offset, &(this_state->left_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
-
-				this_state->curr_right_offset = 0;
-				this_state->curr_right_block_offset = 0;
-				mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
+				if(output_tuple != NULL)
+					return output_tuple;
 			}
-			if(this_state->stage == 3)
+
+			if(DOES_IT_PRESERVE_RIGHT(o->desc->params.sort_merge_join.ptype) && this_state->curr_left_index == get_element_count_arraylist(&(this_state->left_side_equal_first_batch)) + this_state->left_side_equal_tuples_batch->tuples_count)
 			{
-				// for going next on the outer 2 loops
-				uint64_t next_left_block_offset = 0;
-				uint64_t next_right_block_offset = 0;
-
-				// iterate looping
-				while(this_state->curr_left_block_offset < get_total_bytes_in_interim_tuple_store(this_state->left_side_equal_tuples_batch))
+				while(this_state->curr_right_index < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)) + this_state->right_side_equal_tuples_batch->tuples_count)
 				{
-					while(this_state->curr_right_block_offset < get_total_bytes_in_interim_tuple_store(this_state->right_side_equal_tuples_batch))
+					const void* right_tuple = NULL;
+
+					if(this_state->curr_right_index < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
+						right_tuple = get_from_front_of_arraylist(&(this_state->right_side_equal_first_batch), this_state->curr_right_index);
+					else
 					{
-						while(contains_tuple_at_offset_in_interim_tuple_store(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->curr_left_offset, &(this_state->left_tuple_def->size_def)))
-						{
-							const void* left_tuple = this_state->left_side_equal_tuples_batch->embed_regions[0].tuple;
-
-							while(contains_tuple_at_offset_in_interim_tuple_store(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def)))
-							{
-								const void* right_tuple = this_state->right_side_equal_tuples_batch->embed_regions[0].tuple;
-
-								int join_expr_match = 1;
-								if(o->desc->params.sort_merge_join.join_expr != NULL)
-								{
-									set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, left_tuple, right_tuple);
-
-									int expr_error_code = 0;
-									join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
-									if(expr_error_code)
-									{
-										(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
-										o->destroy_state(o);
-										return NULL;
-									}
-								}
-
-								if(join_expr_match)
-								{
-									void* output_tuple = produce_join_result(o, left_tuple, right_tuple);
-
-									// next tuple in right region, mmap only if it is contained
-									this_state->curr_right_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->right_side_equal_tuples_batch->embed_regions[0]));
-									if(contains_tuple_at_offset_in_interim_tuple_store(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def)))
-										mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
-
-									return output_tuple;
-								}
-								else
-								{
-									// next tuple in right region, mmap only if it is contained
-									this_state->curr_right_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->right_side_equal_tuples_batch->embed_regions[0]));
-									if(contains_tuple_at_offset_in_interim_tuple_store(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def)))
-										mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
-								}
-							}
-
-							// reset right side, start from beginning of this block
-							next_right_block_offset = this_state->curr_right_offset;
-							this_state->curr_right_offset = this_state->curr_right_block_offset;
-							mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
-							// above mmap is almost no-op, as it is in the same block
-
-							// next tuple in left region, mmap only if it is contained
-							this_state->curr_left_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->left_side_equal_tuples_batch->embed_regions[0]));
-							if(contains_tuple_at_offset_in_interim_tuple_store(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->curr_left_offset, &(this_state->left_tuple_def->size_def)))
-								mmap_for_reading_tuple(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->curr_left_offset, &(this_state->left_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
-						}
-
-						// reset left side
-						next_left_block_offset = this_state->curr_left_offset;
-						this_state->curr_left_offset = this_state->curr_left_block_offset;
-						mmap_for_reading_tuple(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->curr_left_offset, &(this_state->left_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
-						// above mmap is almost no-op, as it is in the same block
-
-						// next block in the right batch
-						this_state->curr_right_block_offset = next_right_block_offset;
-						this_state->curr_right_offset = next_right_block_offset;
-						if(this_state->curr_right_offset < get_total_bytes_in_interim_tuple_store(this_state->right_side_equal_tuples_batch))
-							mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
+						mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
+						right_tuple = this_state->right_side_equal_tuples_batch->embed_regions[0].tuple;
 					}
 
-					// reset right blocks to point to the first block, with the first offset
-					this_state->curr_right_block_offset = 0;
-					this_state->curr_right_offset = 0;
-					mmap_for_reading_tuple(this_state->right_side_equal_tuples_batch, &(this_state->right_side_equal_tuples_batch->embed_regions[0]), this_state->curr_right_offset, &(this_state->right_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
-					// above mmap might cost us, extra on only the last iteration of the outer most loop
+					// process
+					void* output_tuple = NULL;
+					if(DOES_IT_PRESERVE_RIGHT(o->desc->params.sort_merge_join.ptype) && get_bit(this_state->right_matched_bitmap, this_state->curr_right_index) == 0)
+						output_tuple = produce_join_result(o, NULL, right_tuple);
 
-					// next block in the left batch
-					this_state->curr_left_block_offset = next_left_block_offset;
-					this_state->curr_left_offset = next_left_block_offset;
-					if(this_state->curr_left_offset < get_total_bytes_in_interim_tuple_store(this_state->left_side_equal_tuples_batch))
-						mmap_for_reading_tuple(this_state->left_side_equal_tuples_batch, &(this_state->left_side_equal_tuples_batch->embed_regions[0]), this_state->curr_left_offset, &(this_state->left_tuple_def->size_def), o->desc->params.sort_merge_join.min_block_size);
+					this_state->curr_left_matched = 0;
+					this_state->curr_right_index++;
+					if(this_state->curr_right_index <= get_element_count_arraylist(&(this_state->right_side_equal_first_batch)))
+						this_state->curr_right_offset = 0;
+					else
+						this_state->curr_right_offset = next_tuple_offset_for_interim_tuple_region(&(this_state->right_side_equal_tuples_batch->embed_regions[0]));
+
+					if(output_tuple != NULL)
+						return output_tuple;
 				}
-
-				// -- stage completed
-
-				this_state->left_first_batch_size = 0;
-				for(cy_uint i = 0; i < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)); i++)
-					free((void*) get_from_arraylist(&(this_state->left_side_equal_first_batch), i));
-				remove_all_from_arraylist(&(this_state->left_side_equal_first_batch));
-				this_state->right_first_batch_size = 0;
-				for(cy_uint i = 0; i < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)); i++)
-					free((void*) get_from_arraylist(&(this_state->right_side_equal_first_batch), i));
-				remove_all_from_arraylist(&(this_state->right_side_equal_first_batch));
-
-				// both the batches have been completely exhausted, so unmap and reset to new size
-				unmap_all_embed_regions_in_interim_tuple_store(this_state->left_side_equal_tuples_batch);
-				unmap_all_embed_regions_in_interim_tuple_store(this_state->right_side_equal_tuples_batch);
-				reinitialize_interim_tuple_store(this_state->left_side_equal_tuples_batch, UINT64_MAX); // UINT64_MAX, helps us save on ftruncate calls
-				reinitialize_interim_tuple_store(this_state->right_side_equal_tuples_batch, UINT64_MAX);
 			}
+
+			free(this_state->right_matched_bitmap);
+			this_state->right_matched_bitmap = NULL;
+
+			this_state->left_first_batch_size = 0;
+			for(cy_uint i = 0; i < get_element_count_arraylist(&(this_state->left_side_equal_first_batch)); i++)
+				free((void*) get_from_arraylist(&(this_state->left_side_equal_first_batch), i));
+			remove_all_from_arraylist(&(this_state->left_side_equal_first_batch));
+			this_state->right_first_batch_size = 0;
+			for(cy_uint i = 0; i < get_element_count_arraylist(&(this_state->right_side_equal_first_batch)); i++)
+				free((void*) get_from_arraylist(&(this_state->right_side_equal_first_batch), i));
+			remove_all_from_arraylist(&(this_state->right_side_equal_first_batch));
+
+			// both the batches have been completely exhausted, so unmap and reset to new size
+			unmap_all_embed_regions_in_interim_tuple_store(this_state->left_side_equal_tuples_batch);
+			unmap_all_embed_regions_in_interim_tuple_store(this_state->right_side_equal_tuples_batch);
+			reinitialize_interim_tuple_store(this_state->left_side_equal_tuples_batch, UINT64_MAX); // UINT64_MAX, helps us save on ftruncate calls
+			reinitialize_interim_tuple_store(this_state->right_side_equal_tuples_batch, UINT64_MAX);
 
 			continue;
 		}
