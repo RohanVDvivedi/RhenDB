@@ -273,8 +273,8 @@ static void* next_tuple(operator* o, int* error_code)
 					if(join_expr_match)
 						return produce_join_result(o, NULL, this_state->right_it->as_value.value);
 				}
-				else
-					this_state->right_it = next_all_in_cash_table(this_state->right_cash, this_state->right_it);
+
+				this_state->right_it = next_all_in_cash_table(this_state->right_cash, this_state->right_it);
 			}
 		}
 
@@ -546,8 +546,8 @@ static void* next_tuple(operator* o, int* error_code)
 					if(join_expr_match)
 						return produce_join_result(o, NULL, this_state->right_it->as_value.value);
 				}
-				else
-					this_state->right_it = next_all_in_cash_table(this_state->right_grash_index, this_state->right_it);
+
+				this_state->right_it = next_all_in_cash_table(this_state->right_grash_index, this_state->right_it);
 			}
 		}
 
