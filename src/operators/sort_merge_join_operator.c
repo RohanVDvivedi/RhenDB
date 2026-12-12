@@ -199,7 +199,24 @@ static void* next_tuple(operator* o, int* error_code)
 				{
 					void* out = NULL;
 					if(DOES_IT_PRESERVE_LEFT(o->desc->params.sort_merge_join.ptype))
-						out = produce_join_result(o, this_state->left_tuple, NULL);
+					{
+						int join_expr_match = 1;
+						if(o->desc->params.sort_merge_join.join_expr != NULL)
+						{
+							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, this_state->left_tuple, NULL);
+
+							int expr_error_code = 0;
+							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
+							if(expr_error_code)
+							{
+								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
+								o->destroy_state(o);
+								return NULL;
+							}
+						}
+						if(join_expr_match)
+							out = produce_join_result(o, this_state->left_tuple, NULL);
+					}
 					free(this_state->left_tuple);
 					this_state->left_tuple = NULL;
 					if(out != NULL)
@@ -210,7 +227,24 @@ static void* next_tuple(operator* o, int* error_code)
 				{
 					void* out = NULL;
 					if(DOES_IT_PRESERVE_RIGHT(o->desc->params.sort_merge_join.ptype))
-						out = produce_join_result(o, NULL, this_state->right_tuple);
+					{
+						int join_expr_match = 1;
+						if(o->desc->params.sort_merge_join.join_expr != NULL)
+						{
+							set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 2, NULL, this_state->right_tuple);
+
+							int expr_error_code = 0;
+							join_expr_match = select_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort_merge_join.join_expr, o->desc->expr_eval_context, &expr_error_code);
+							if(expr_error_code)
+							{
+								(*error_code) = EXPRESSION_ERRORED_IN_OPERATOR;
+								o->destroy_state(o);
+								return NULL;
+							}
+						}
+						if(join_expr_match)
+							out = produce_join_result(o, NULL, this_state->right_tuple);
+					}
 					free(this_state->right_tuple);
 					this_state->right_tuple = NULL;
 					if(out != NULL)
