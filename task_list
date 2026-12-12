@@ -1,8 +1,6 @@
 PICKED TASKS
 
  * join_expr
-   * hash_join
-   * sort_merge_join
    * hash_semi_join
    * sort_merge_semi_join
 
