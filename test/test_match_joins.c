@@ -127,11 +127,7 @@ int main(int argc, char** argv)
 		operator_desc* hash_join_sorted = insert_sort_operator_descriptor(qpd3, TUPLES_DOWN_COUNTER_INF, hash_join, 2, O_KEY_POS, O_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 	}
 
-	#if DOES_IT_PRESERVE_RIGHT(JOIN_PRESERVATION_TYPE)
-		query_plan* qp[] = {get_new_query_plan(qpd2), get_new_query_plan(qpd3)};
-	#else
-		query_plan* qp[] = {get_new_query_plan(qpd1), get_new_query_plan(qpd2), get_new_query_plan(qpd3)};
-	#endif
+	query_plan* qp[] = {get_new_query_plan(qpd1), get_new_query_plan(qpd2), get_new_query_plan(qpd3)};
 
 	#define QP_COUNT (sizeof(qp)/sizeof(qp[0]))
 
