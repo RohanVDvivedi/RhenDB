@@ -214,6 +214,7 @@ static void* next_tuple(operator* o, int* error_code)
 								return NULL;
 							}
 						}
+
 						if(join_expr_match)
 							out = produce_join_result(o, this_state->left_tuple, NULL);
 					}
@@ -242,6 +243,7 @@ static void* next_tuple(operator* o, int* error_code)
 								return NULL;
 							}
 						}
+
 						if(join_expr_match)
 							out = produce_join_result(o, NULL, this_state->right_tuple);
 					}
