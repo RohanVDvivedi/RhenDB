@@ -43,6 +43,9 @@ struct op_state
 	uint64_t curr_left_index;
 	uint64_t curr_right_index;
 
+	unsigned int curr_left_matched:1;
+	void* right_matched_bitmap;
+
 	// derieved information
 	const data_type_info** left_key_dtis;
 	const data_type_info** right_key_dtis;
@@ -646,6 +649,9 @@ static void destroy_state(operator* o)
 		if(this_state->right_side_equal_tuples_batch != NULL)
 			delete_interim_tuple_store(this_state->right_side_equal_tuples_batch);
 
+		if(this_state->right_matched_bitmap != NULL)
+			free(this_state->right_matched_bitmap);
+
 		free(this_state->left_key_dtis);
 		free(this_state->right_key_dtis);
 
@@ -689,6 +695,9 @@ void open_sort_merge_join_operator(operator* o)
 
 	this_state->curr_left_index = 0;
 	this_state->curr_right_index = 0;
+
+	this_state->curr_left_matched = 0;
+	this_state->right_matched_bitmap = NULL;
 
 	this_state->left_key_dtis = malloc(sizeof(data_type_info*) * o->desc->params.sort_merge_join.key_element_count);
 	for(uint32_t j = 0; j < o->desc->params.sort_merge_join.key_element_count; j++)
