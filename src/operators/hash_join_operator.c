@@ -1,4 +1,5 @@
 #include<rhendb/query_plan.h>
+#include<rhendb/operator_error_codes.h>
 
 #include<rhendb/cash_table.h>
 #include<rhendb/grash_table.h>
