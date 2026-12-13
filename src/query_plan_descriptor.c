@@ -2232,9 +2232,9 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 				printf("start_from_key missing for btree_index_scan_operator_descriptor\n");
 				return NULL;
 			}
-			if(conditions.start_from_key_element_count > findx->attributes_count)
+			if(conditions.start_from_key_element_count == 0 || conditions.start_from_key_element_count > findx->attributes_count)
 			{
-				printf("too high start_from_key_element_count for btree_index_scan_operator_descriptor\n");
+				printf("too high or 0 start_from_key_element_count for btree_index_scan_operator_descriptor\n");
 				return NULL;
 			}
 			if(conditions.start_from_key_pos == NULL || conditions.start_from_key_def == NULL)
@@ -2256,9 +2256,9 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 				printf("last_until_key missing for btree_index_scan_operator_descriptor\n");
 				return NULL;
 			}
-			if(conditions.last_until_key_element_count > findx->attributes_count)
+			if(conditions.last_until_key_element_count == 0 || conditions.last_until_key_element_count > findx->attributes_count)
 			{
-				printf("too high last_until_key_element_count for btree_index_scan_operator_descriptor\n");
+				printf("too high or 0 last_until_key_element_count for btree_index_scan_operator_descriptor\n");
 				return NULL;
 			}
 			if(conditions.last_until_key_pos == NULL || conditions.last_until_key_def == NULL)
@@ -2367,7 +2367,7 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			case OP_POINTER_LOOKUP :
 			{
 				if(output_tuple_def != NULL)
-					destroy_scan_dml_output_tuple_def(output_tuple_def, d->params.scan.output_flags);
+					destroy_scan_dml_output_tuple_def(output_tuple_def, d->params.pointer_lookup.output_flags);
 				break;
 			}
 			case OP_BTREE_INDEX_SCAN :
