@@ -200,6 +200,13 @@ query_plan* get_new_query_plan(const query_plan_desc* desc)
 			case OP_BTREE_INDEX_SCAN :
 				open_btree_index_scan_operator(o);
 				break;
+
+			case OP_BTREE_INDEX_NESTED_LOOP_JOIN :
+				open_btree_index_nested_loop_join_operator(o);
+				break;
+			case OP_BTREE_INDEX_NESTED_LOOP_SEMI_JOIN :
+				open_btree_index_nested_loop_semi_join_operator(o);
+				break;
 		}
 
 		if(!push_back_to_arraylist(&(qp->operators), o))
