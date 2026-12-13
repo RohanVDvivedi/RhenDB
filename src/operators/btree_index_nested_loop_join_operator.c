@@ -10,12 +10,12 @@ struct op_state
 {
 	operator* left_input_operator; // non-NULL until it dies
 
-	query_plan* curr_right_index_scan; // if NULL, fetch the left tuple and start the next scan for this tuple
+	query_plan* curr_right_index_scan;
 
 	const tuple_def* left_tuple_def;
 	const tuple_def* right_tuple_def;
 
-	void* left_tuple;
+	void* left_tuple; // if NULL, fetch the left tuple and start the next scan for this tuple
 	unsigned int curr_left_matched:1;
 };
 
