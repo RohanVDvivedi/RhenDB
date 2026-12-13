@@ -1590,7 +1590,7 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 	}
 
 	const tuple_def* left_input_tuple_def = left_input_operator_desc->output_tuple_def;
-	if(left_input_operator_desc == NULL)
+	if(left_input_tuple_def == NULL)
 	{
 		printf("input operator descriptor has no output_tuple_def for btree_index_nested_loop_join_operator_descriptor\n");
 		return NULL;
@@ -1966,7 +1966,7 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 	}
 
 	const tuple_def* left_input_tuple_def = left_input_operator_desc->output_tuple_def;
-	if(left_input_operator_desc == NULL)
+	if(left_input_tuple_def == NULL)
 	{
 		printf("input operator descriptor has no output_tuple_def for btree_index_nested_loop_semi_join_operator_descriptor\n");
 		return NULL;
