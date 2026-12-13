@@ -1566,6 +1566,8 @@ operator_desc* insert_hash_join_operator_descriptor(query_plan_desc* qpd, operat
 	return d;
 }
 
+operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, join_preserve_type ptype, uint64_t lookup_batch_size, sql_expression* join_expr);
+
 // ---------------------------------------------------------------------------------------------------
 // semi / anti joins, output is the left input's tuple_def
 // ---------------------------------------------------------------------------------------------------
@@ -1808,6 +1810,8 @@ operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, o
 
 	return d;
 }
+
+operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, semi_join_type stype, uint64_t lookup_batch_size, sql_expression* join_expr);
 
 operator_desc* insert_hash_set_ops_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, operator_desc* right_input_operator_desc, set_ops_type sotype, uint32_t min_part_size)
 {
@@ -2116,6 +2120,7 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			case OP_BLOCK_NESTED_LOOP_JOIN :
 			case OP_SORT_MERGE_JOIN :
 			case OP_HASH_JOIN :
+			case OP_BTREE_INDEX_NESTED_LOOP_JOIN :
 			{
 				free((data_type_info*) output_tuple_def->type_info->containees[0].al.type_info);
 				free((data_type_info*) output_tuple_def->type_info->containees[1].al.type_info);
@@ -2252,6 +2257,9 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_join.left_input_operator_index))->consumers_count--;
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_join.right_input_operator_index))->consumers_count--;
 				break;
+			case OP_BTREE_INDEX_NESTED_LOOP_JOIN :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.btree_index_nested_loop_join.input_operator_index))->consumers_count--;
+				break;
 			case OP_BLOCK_NESTED_LOOP_SEMI_JOIN :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.block_nested_loop_semi_join.left_input_operator_index))->consumers_count--;
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.block_nested_loop_semi_join.right_input_operator_index))->consumers_count--;
@@ -2263,6 +2271,9 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			case OP_HASH_SEMI_JOIN :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_semi_join.left_input_operator_index))->consumers_count--;
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_semi_join.right_input_operator_index))->consumers_count--;
+				break;
+			case OP_BTREE_INDEX_NESTED_LOOP_SEMI_JOIN :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.btree_index_nested_loop_semi_join.input_operator_index))->consumers_count--;
 				break;
 			case OP_HASH_SET_OPS :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_set_ops.left_input_operator_index))->consumers_count--;
