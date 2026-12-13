@@ -786,6 +786,11 @@ operator_desc* insert_scalar_projection_operator_descriptor(query_plan_desc* qpd
 		printf("input operator descriptor has no scalar as scalar_pos for scalar_projection_operator_descriptor\n");
 		return NULL;
 	}
+	if(output_dti->type == BIT_FIELD)
+	{
+		printf("scalar_pos pointing to bit_field for scalar_projection_operator_descriptor\n");
+		return NULL;
+	}
 	tuple_def* output_tuple_def = malloc(sizeof(tuple_def));
 	initialize_tuple_def(output_tuple_def, output_dti);
 
@@ -1682,7 +1687,7 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 
 	if(max_output_tuple_size > MAX_INTERMEDIATE_TUPLE_SIZE)
 	{
-		printf("too big output tuple for hash_join_operator_descriptor\n");
+		printf("too big output tuple for btree_index_nested_loop_join_operator_descriptor\n");
 		free((data_type_info*) output_dti->containees[0].al.type_info);
 		free((data_type_info*) output_dti->containees[1].al.type_info);
 		free(output_dti);
@@ -1988,7 +1993,7 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 		operator_desc* index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, temp_conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
 		if(index_scan == NULL)
 		{
-			printf("failed index scan init for btree_index_nested_loop_join_operator_descriptor\n");
+			printf("failed index scan init for btree_index_nested_loop_semi_join_operator_descriptor\n");
 			destroy_query_plan_descriptor(btree_index_lookup_qpd);
 			return NULL;
 		}
@@ -2000,7 +2005,7 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 		operator_desc* point_lookup = insert_pointer_lookup_operator_descriptor(btree_index_lookup_qpd, index_scan, findx->ftabl, btree_index_nlp_part_id, btree_index_nlp_tupl_pt, lookup_batch_size, HEAP_TUPLE_ONLY_IN_OUTPUT, MVCC_CHECKS_ENABLED);
 		if(point_lookup == NULL)
 		{
-			printf("failed point lookup init for btree_index_nested_loop_join_operator_descriptor\n");
+			printf("failed point lookup init for btree_index_nested_loop_semi_join_operator_descriptor\n");
 			destroy_query_plan_descriptor(btree_index_lookup_qpd);
 			return NULL;
 		}
