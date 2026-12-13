@@ -1417,6 +1417,8 @@ operator_desc* insert_sort_merge_join_operator_descriptor(query_plan_desc* qpd, 
 		free((data_type_info*) output_dti->containees[0].al.type_info);
 		free((data_type_info*) output_dti->containees[1].al.type_info);
 		free(output_dti);
+		if(has_expr_eval_context)
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
 		return NULL;
 	}
 
@@ -1543,6 +1545,8 @@ operator_desc* insert_hash_join_operator_descriptor(query_plan_desc* qpd, operat
 		free((data_type_info*) output_dti->containees[0].al.type_info);
 		free((data_type_info*) output_dti->containees[1].al.type_info);
 		free(output_dti);
+		if(has_expr_eval_context)
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
 		return NULL;
 	}
 
@@ -1683,6 +1687,8 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 		free((data_type_info*) output_dti->containees[1].al.type_info);
 		free(output_dti);
 		destroy_query_plan_descriptor(btree_index_lookup_qpd);
+		if(has_expr_eval_context)
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
 		return NULL;
 	}
 
