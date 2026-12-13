@@ -397,9 +397,9 @@ operator_desc* insert_row_rename_operator_descriptor(query_plan_desc* qpd, opera
 	for(uint32_t i = 0; i < input_tuple_def->type_info->element_count; i++)
 	{
 		if(i < columns_count && column_names[i] != NULL)
-			sprintf(output_dti->containees[i].field_name, column_names[i], i);
+			strncpy(output_dti->containees[i].field_name, column_names[i], 64);
 		else
-			sprintf(output_dti->containees[i].field_name, input_tuple_def->type_info->containees[i].field_name, i);
+			strncpy(output_dti->containees[i].field_name, input_tuple_def->type_info->containees[i].field_name, 64);
 
 		output_dti->containees[i].al.type_info = input_tuple_def->type_info->containees[i].al.type_info;
 	}
@@ -712,7 +712,7 @@ operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, opera
 
 		// if projection has a column name use that, else make a custom unique one
 		if(projection_descriptions[i].column_name != NULL)
-			sprintf(output_dti->containees[i].field_name, projection_descriptions[i].column_name, i);
+			strncpy(output_dti->containees[i].field_name, projection_descriptions[i].column_name, 64);
 		else
 			sprintf(output_dti->containees[i].field_name, "proj_%u", i);
 
@@ -1275,7 +1275,7 @@ operator_desc* insert_block_nested_loop_join_operator_descriptor(query_plan_desc
 		else
 			max_output_tuple_size += left_dti->is_variable_sized ? (8 + left_dti->max_size) : (1 + left_dti->size);
 
-		strcpy(output_dti->containees[0].field_name, "left");
+		strncpy(output_dti->containees[0].field_name, "left", 64);
 		output_dti->containees[0].al.type_info = shallow_clone_into_nullable_type(left_dti);
 	}
 
@@ -1287,7 +1287,7 @@ operator_desc* insert_block_nested_loop_join_operator_descriptor(query_plan_desc
 		else
 			max_output_tuple_size += right_dti->is_variable_sized ? (8 + right_dti->max_size) : (1 + right_dti->size);
 
-		strcpy(output_dti->containees[1].field_name, "right");
+		strncpy(output_dti->containees[1].field_name, "right", 64);
 		output_dti->containees[1].al.type_info = shallow_clone_into_nullable_type(right_dti);
 	}
 
@@ -1400,7 +1400,7 @@ operator_desc* insert_sort_merge_join_operator_descriptor(query_plan_desc* qpd, 
 		else
 			max_output_tuple_size += left_dti->is_variable_sized ? (8 + left_dti->max_size) : (1 + left_dti->size);
 
-		strcpy(output_dti->containees[0].field_name, "left");
+		strncpy(output_dti->containees[0].field_name, "left", 64);
 		output_dti->containees[0].al.type_info = shallow_clone_into_nullable_type(left_dti);
 	}
 
@@ -1412,7 +1412,7 @@ operator_desc* insert_sort_merge_join_operator_descriptor(query_plan_desc* qpd, 
 		else
 			max_output_tuple_size += right_dti->is_variable_sized ? (8 + right_dti->max_size) : (1 + right_dti->size);
 
-		strcpy(output_dti->containees[1].field_name, "right");
+		strncpy(output_dti->containees[1].field_name, "right", 64);
 		output_dti->containees[1].al.type_info = shallow_clone_into_nullable_type(right_dti);
 	}
 
@@ -1528,7 +1528,7 @@ operator_desc* insert_hash_join_operator_descriptor(query_plan_desc* qpd, operat
 		else
 			max_output_tuple_size += left_dti->is_variable_sized ? (8 + left_dti->max_size) : (1 + left_dti->size);
 
-		strcpy(output_dti->containees[0].field_name, "left");
+		strncpy(output_dti->containees[0].field_name, "left", 64);
 		output_dti->containees[0].al.type_info = shallow_clone_into_nullable_type(left_dti);
 	}
 
@@ -1540,7 +1540,7 @@ operator_desc* insert_hash_join_operator_descriptor(query_plan_desc* qpd, operat
 		else
 			max_output_tuple_size += right_dti->is_variable_sized ? (8 + right_dti->max_size) : (1 + right_dti->size);
 
-		strcpy(output_dti->containees[1].field_name, "right");
+		strncpy(output_dti->containees[1].field_name, "right", 64);
 		output_dti->containees[1].al.type_info = shallow_clone_into_nullable_type(right_dti);
 	}
 
@@ -1669,7 +1669,7 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 		else
 			max_output_tuple_size += left_dti->is_variable_sized ? (8 + left_dti->max_size) : (1 + left_dti->size);
 
-		strcpy(output_dti->containees[0].field_name, "left");
+		strncpy(output_dti->containees[0].field_name, "left", 64);
 		output_dti->containees[0].al.type_info = shallow_clone_into_nullable_type(left_dti);
 	}
 
@@ -1681,7 +1681,7 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 		else
 			max_output_tuple_size += right_dti->is_variable_sized ? (8 + right_dti->max_size) : (1 + right_dti->size);
 
-		strcpy(output_dti->containees[1].field_name, "right");
+		strncpy(output_dti->containees[1].field_name, "right", 64);
 		output_dti->containees[1].al.type_info = shallow_clone_into_nullable_type(right_dti);
 	}
 
