@@ -315,25 +315,23 @@ struct btree_index_scan_operator_params
 	int output_flags;
 };
 
+typedef struct query_plan_desc query_plan_desc;
+
 typedef struct btree_index_nested_loop_join_params btree_index_nested_loop_join_params;
 struct btree_index_nested_loop_join_params
 {
-	uint64_t input_operator_index; // the left side input
-	const fetched_index* findx;
-	btree_index_conditional conditions;
+	uint64_t left_input_operator_index;
+	query_plan_desc* btree_index_lookup_qpd;
 	join_preserve_type ptype;
-	uint64_t lookup_batch_size;
 	sql_expression* join_expr; // optional conjunction
 };
 
 typedef struct btree_index_nested_loop_semi_join_params btree_index_nested_loop_semi_join_params;
 struct btree_index_nested_loop_semi_join_params
 {
-	uint64_t input_operator_index; // the left side input
-	const fetched_index* findx;
-	btree_index_conditional conditions;
+	uint64_t left_input_operator_index;
+	query_plan_desc* btree_index_lookup_qpd;
 	semi_join_type stype;
-	uint64_t lookup_batch_size;
 	sql_expression* join_expr; // optional conjunction
 };
 
@@ -512,8 +510,8 @@ operator_desc* insert_pointer_lookup_operator_descriptor(query_plan_desc* qpd, o
 
 operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd, const fetched_index* findx, uint64_t* partition_indices, uint64_t partition_indices_count, btree_index_conditional conditions, int output_flags);
 
-operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, join_preserve_type ptype, uint64_t lookup_batch_size, sql_expression* join_expr);
-operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, semi_join_type stype, uint64_t lookup_batch_size, sql_expression* join_expr);
+operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, join_preserve_type ptype, uint64_t lookup_batch_size, sql_expression* join_expr);
+operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, semi_join_type stype, uint64_t lookup_batch_size, sql_expression* join_expr);
 
 int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd);
 

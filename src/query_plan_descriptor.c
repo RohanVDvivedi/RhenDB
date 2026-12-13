@@ -20,6 +20,9 @@
 #include<stdio.h>
 #include<string.h>
 
+static const positional_accessor btree_index_nlp_part_id[1] = {STATIC_POSITION(0)};
+static const positional_accessor btree_index_nlp_tupl_pt[1] = {STATIC_POSITION(1)};
+
 static operator_desc* get_new_registered_operator_descriptor_for_query_plan_descriptor(query_plan_desc* qpd, operator_descriptor_type type)
 {
 	operator_desc* d = malloc(sizeof(operator_desc));
@@ -1566,7 +1569,7 @@ operator_desc* insert_hash_join_operator_descriptor(query_plan_desc* qpd, operat
 	return d;
 }
 
-operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, join_preserve_type ptype, uint64_t lookup_batch_size, sql_expression* join_expr);
+operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, join_preserve_type ptype, uint64_t lookup_batch_size, sql_expression* join_expr);
 
 // ---------------------------------------------------------------------------------------------------
 // semi / anti joins, output is the left input's tuple_def
@@ -1811,7 +1814,97 @@ operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, o
 	return d;
 }
 
-operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, semi_join_type stype, uint64_t lookup_batch_size, sql_expression* join_expr);
+operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, semi_join_type stype, uint64_t lookup_batch_size, sql_expression* join_expr)
+{
+	if(left_input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, left_input_operator_desc))
+	{
+		printf("input_operator_desc invalid for btree_index_nested_loop_semi_join_operator_descriptor\n");
+		return NULL;
+	}
+
+	if(left_input_operator_desc->consumers_count > 0)
+	{
+		printf("an left_input_operator_desc already has a consumer for btree_index_nested_loop_semi_join_operator_descriptor\n");
+		return NULL;
+	}
+
+	const tuple_def* left_input_tuple_def = left_input_operator_desc->output_tuple_def;
+	if(left_input_operator_desc == NULL)
+	{
+		printf("input operator descriptor has no output_tuple_def for btree_index_nested_loop_semi_join_operator_descriptor\n");
+		return NULL;
+	}
+
+	// templatize the condition's tuples
+	char temp = 'a';
+	conditions.start_from_key_tuple = &temp;
+	conditions.start_from_key_tuple = &temp;
+
+	// make a index lookup query plan descriptor
+	query_plan_desc* btree_index_lookup_qpd = get_new_query_plan_descriptor(qpd->curr_tx, NULL);
+	{
+		operator_desc* index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
+		if(index_scan == NULL)
+		{
+			printf("failed index scan init for btree_index_nested_loop_semi_join_operator_descriptor\n");
+			destroy_query_plan_descriptor(btree_index_lookup_qpd);
+			return NULL;
+		}
+
+		operator_desc* point_lookup = insert_pointer_lookup_operator_descriptor(btree_index_lookup_qpd, index_scan, findx->ftabl, btree_index_nlp_part_id, btree_index_nlp_tupl_pt, lookup_batch_size, HEAP_TUPLE_ONLY_IN_OUTPUT, MVCC_CHECKS_ENABLED);
+		if(point_lookup == NULL)
+		{
+			printf("failed point lookup init for btree_index_nested_loop_semi_join_operator_descriptor\n");
+			destroy_query_plan_descriptor(btree_index_lookup_qpd);
+			return NULL;
+		}
+	}
+
+	// null them back
+	conditions.start_from_key_tuple = NULL;
+	conditions.start_from_key_tuple = NULL;
+
+	// now we have the right side tuple def
+	const tuple_def* right_input_tuple_def = btree_index_lookup_qpd->output_tuple_def;
+
+	sql_expr_eval_context ec;
+	int has_expr_eval_context = 0;
+	int has_reference_to_extended_type = 0;
+	if(join_expr != NULL)
+	{
+		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+
+		int error_code = 0;
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		{
+			printf("type validation errored for btree_index_nested_loop_semi_join_operator_descriptor : %d\n", error_code);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			destroy_query_plan_descriptor(btree_index_lookup_qpd);
+			return NULL;
+		}
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
+
+		has_expr_eval_context = 1;
+	}
+
+	operator_resource_counter result = {.buffer_counter = (2 * has_reference_to_extended_type) + 2 + 1}; // for join expr + index scan + pointer lookup
+
+	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_BTREE_INDEX_NESTED_LOOP_SEMI_JOIN);
+	d->params.btree_index_nested_loop_semi_join = (btree_index_nested_loop_semi_join_params){left_input_operator_desc->index, btree_index_lookup_qpd, stype, join_expr};
+	d->output_tuple_def = left_input_tuple_def;
+	d->resource_counter = result;
+	if(has_expr_eval_context)
+	{
+		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
+		*(d->expr_eval_context) = ec;
+	}
+
+	left_input_operator_desc->consumers_count++;
+
+	qpd->output_tuple_def = d->output_tuple_def;
+
+	return d;
+}
 
 operator_desc* insert_hash_set_ops_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, operator_desc* right_input_operator_desc, set_ops_type sotype, uint32_t min_part_size)
 {
@@ -2258,7 +2351,7 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_join.right_input_operator_index))->consumers_count--;
 				break;
 			case OP_BTREE_INDEX_NESTED_LOOP_JOIN :
-				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.btree_index_nested_loop_join.input_operator_index))->consumers_count--;
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.btree_index_nested_loop_join.left_input_operator_index))->consumers_count--;
 				break;
 			case OP_BLOCK_NESTED_LOOP_SEMI_JOIN :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.block_nested_loop_semi_join.left_input_operator_index))->consumers_count--;
@@ -2273,7 +2366,7 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_semi_join.right_input_operator_index))->consumers_count--;
 				break;
 			case OP_BTREE_INDEX_NESTED_LOOP_SEMI_JOIN :
-				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.btree_index_nested_loop_semi_join.input_operator_index))->consumers_count--;
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.btree_index_nested_loop_semi_join.left_input_operator_index))->consumers_count--;
 				break;
 			case OP_HASH_SET_OPS :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_set_ops.left_input_operator_index))->consumers_count--;
@@ -2350,6 +2443,15 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 		{
 			if(d->params.btree_index_scan.partition_indices != NULL)
 				free(d->params.btree_index_scan.partition_indices);
+		}
+
+		if(d->type == OP_BTREE_INDEX_NESTED_LOOP_JOIN)
+		{
+			destroy_query_plan_descriptor(d->params.btree_index_nested_loop_join.btree_index_lookup_qpd);
+		}
+		else if(d->type == OP_BTREE_INDEX_NESTED_LOOP_SEMI_JOIN)
+		{
+			destroy_query_plan_descriptor(d->params.btree_index_nested_loop_semi_join.btree_index_lookup_qpd);
 		}
 
 		// delete the expression evaluation context template, if this operator built one
