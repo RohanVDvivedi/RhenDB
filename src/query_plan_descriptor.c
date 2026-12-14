@@ -396,7 +396,7 @@ operator_desc* insert_row_rename_operator_descriptor(query_plan_desc* qpd, opera
 	data_type_info* output_dti = malloc(sizeof_tuple_data_type_info(input_tuple_def->type_info->element_count));
 	for(uint32_t i = 0; i < input_tuple_def->type_info->element_count; i++)
 	{
-		if(i < columns_count && column_names[i] != NULL)
+		if(i < columns_count && column_names != NULL && column_names[i] != NULL)
 			strncpy(output_dti->containees[i].field_name, column_names[i], 64);
 		else
 			strncpy(output_dti->containees[i].field_name, input_tuple_def->type_info->containees[i].field_name, 64);
@@ -2370,6 +2370,11 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				break;
 			}
 			case OP_SCAN :
+			{
+				if(output_tuple_def != NULL)
+					destroy_scan_dml_output_tuple_def(output_tuple_def, d->params.scan.output_flags);
+				break;
+			}
 			case OP_POINTER_LOOKUP :
 			{
 				if(output_tuple_def != NULL)
