@@ -2002,7 +2002,8 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 		index_scan->params.btree_index_scan.conditions.start_from_key_tuple = NULL;
 		index_scan->params.btree_index_scan.conditions.last_until_key_tuple = NULL;
 
-		operator_desc* point_lookup = insert_pointer_lookup_operator_descriptor(btree_index_lookup_qpd, index_scan, findx->ftabl, btree_index_nlp_part_id, btree_index_nlp_tupl_pt, lookup_batch_size, HEAP_TUPLE_ONLY_IN_OUTPUT, MVCC_CHECKS_ENABLED);
+		// if join_expr is NULL, we can get away with only table_id in the output
+		operator_desc* point_lookup = insert_pointer_lookup_operator_descriptor(btree_index_lookup_qpd, index_scan, findx->ftabl, btree_index_nlp_part_id, btree_index_nlp_tupl_pt, lookup_batch_size, ((join_expr == NULL) ? (TABLE_ID_IN_OUTPUT) : (HEAP_TUPLE_ONLY_IN_OUTPUT)), MVCC_CHECKS_ENABLED);
 		if(point_lookup == NULL)
 		{
 			printf("failed point lookup init for btree_index_nested_loop_semi_join_operator_descriptor\n");
