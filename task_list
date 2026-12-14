@@ -1,5 +1,7 @@
 PICKED TASKS
 
+ * semi-join optimizations
+
  * review sort merge and hash join operators, thorough code review, with all 4 + 2 join types for both complete code coverage
 
  * review operator descriptors and integration code for the btree nested loop joins and semi joins
