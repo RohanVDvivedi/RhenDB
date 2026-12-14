@@ -83,24 +83,39 @@ static void* next_tuple(operator* o, int* error_code)
 			{
 				if(this_state->right_cash != NULL)
 				{
+					int inserted = 0;
 					cash_table_entry* e = get_new_cash_table_value_own(this_state->right_cash, right_tuple, 0);
-					insert_in_cash_table(this_state->right_cash, e);
 
-					if(o->desc->params.hash_semi_join.min_part_size < this_state->right_cash->memory_utilization)
+					if(o->desc->params.hash_semi_join.join_expr == NULL) // if join_expr is NULL, we can keep the right side cash_table unique and small
 					{
-						// initialize probe side partition also, then create right_grash (that we will be actively inserting to)
-						this_state->left_grash = get_new_grash_table(this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, o->desc->params.hash_semi_join.key_element_count, o->desc->params.hash_semi_join.min_part_size, o->self_query_plan->desc->curr_tx);
-						// insertions to the left will be done later, so close those files for now
-						unmap_all_partition_mmaped_regions(this_state->left_grash->root);
-						close_all_partition_files(this_state->left_grash->root);
+						if(find_equals_in_cash_table(this_state->right_cash, e) != NULL) // we found a duplicate we are done
+							delete_cash_table_entry(e);
+						else
+							inserted = insert_in_cash_table(this_state->right_cash, e);
+					}
+					else
+					{
+						inserted = insert_in_cash_table(this_state->right_cash, e);
+					}
 
-						this_state->right_grash = get_new_grash_table(this_state->right_tuple_def, o->desc->params.hash_semi_join.right_key_element_ids, o->desc->params.hash_semi_join.key_element_count, o->desc->params.hash_semi_join.min_part_size, o->self_query_plan->desc->curr_tx);
+					if(inserted)
+					{
+						if(o->desc->params.hash_semi_join.min_part_size < this_state->right_cash->memory_utilization)
+						{
+							// initialize probe side partition also, then create right_grash (that we will be actively inserting to)
+							this_state->left_grash = get_new_grash_table(this_state->left_tuple_def, o->desc->params.hash_semi_join.left_key_element_ids, o->desc->params.hash_semi_join.key_element_count, o->desc->params.hash_semi_join.min_part_size, o->self_query_plan->desc->curr_tx);
+							// insertions to the left will be done later, so close those files for now
+							unmap_all_partition_mmaped_regions(this_state->left_grash->root);
+							close_all_partition_files(this_state->left_grash->root);
 
-						for(const cash_table_entry* e = find_all_in_cash_table(this_state->right_cash); e != NULL; e = next_all_in_cash_table(this_state->right_cash, e))
-							insert_to_grash_table(this_state->right_grash, e->as_value.value, e->hash_value);
+							this_state->right_grash = get_new_grash_table(this_state->right_tuple_def, o->desc->params.hash_semi_join.right_key_element_ids, o->desc->params.hash_semi_join.key_element_count, o->desc->params.hash_semi_join.min_part_size, o->self_query_plan->desc->curr_tx);
 
-						delete_cash_table(this_state->right_cash);
-						this_state->right_cash = NULL;
+							for(const cash_table_entry* e = find_all_in_cash_table(this_state->right_cash); e != NULL; e = next_all_in_cash_table(this_state->right_cash, e))
+								insert_to_grash_table(this_state->right_grash, e->as_value.value, e->hash_value);
+
+							delete_cash_table(this_state->right_cash);
+							this_state->right_cash = NULL;
+						}
 					}
 				}
 				else // else right grash must be present
@@ -327,7 +342,8 @@ static void* next_tuple(operator* o, int* error_code)
 		// process both the this_state->right_curr_node and this_state->left_curr_node
 		if(this_state->right_grash_index == NULL)
 		{
-			this_state->right_grash_index = index_grash_table_node(this_state->right_grash, this_state->right_curr_node, 0);
+			// if join_expr is NULL, then we only need to make a unique index, allowing us tio keep the cash_table smaller for each one of the partitions
+			this_state->right_grash_index = index_grash_table_node(this_state->right_grash, this_state->right_curr_node, (o->desc->params.hash_semi_join.join_expr == NULL) ? 1 : 0);
 
 			open_file_for_interim_tuple_store(this_state->left_curr_node->partition);
 
