@@ -605,6 +605,12 @@ operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, tuples_down
 		return NULL;
 	}
 
+	if(min_run_size == 0)
+	{
+		printf("min_run_size can not be 0 for block_nested_loop_join_operator_descriptor\n");
+		return NULL;
+	}
+
 	const tuple_def* record_def = input_operator_desc->output_tuple_def;
 	if(record_def == NULL)
 	{
@@ -2074,6 +2080,12 @@ operator_desc* insert_hash_set_ops_operator_descriptor(query_plan_desc* qpd, ope
 		return NULL;
 	}
 
+	if(min_part_size == 0)
+	{
+		printf("min_part_size can not be 0 for hash_set_ops_operator_descriptor\n");
+		return NULL;
+	}
+
 	const tuple_def* left_input_tuple_def = left_input_operator_desc->output_tuple_def;
 	const tuple_def* right_input_tuple_def = right_input_operator_desc->output_tuple_def;
 	if(left_input_tuple_def == NULL || right_input_tuple_def == NULL)
@@ -2538,9 +2550,7 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				break;
 		}
 
-		// delete the aggregate_functions, as free_resources() does
-		// NOTE : a query_plan built from this descriptor also destroys these on its own teardown; reconciling
-		// that double ownership (so a descriptor can be re-create()d after a run) is the "deal with it later" item.
+		// delete the aggregate_functions
 		if(d->type == OP_SIMPLE_AGGREGATION)
 		{
 			for(uint32_t a = 0; a < d->params.simple_aggregation.aggregate_functions_count; a++)
