@@ -1,7 +1,5 @@
 PICKED TASKS
 
- * semi-join optimizations
-
  * review sort merge and hash join operators, thorough code review, with all 4 + 2 join types for both complete code coverage
 
  * review operator descriptors and integration code for the btree nested loop joins and semi joins
@@ -9,6 +7,8 @@ PICKED TASKS
  * get new changes in query plan descriptor reviewed and make ai find any remnant bugs in it
 
  * review btree_index_nested_loop_join and btree_index_nested_loop_semi_join, and do equivalence test with other join algorithms
+
+ * review semi-join optimizations
 
 -----------------------------------------------------------------
 
