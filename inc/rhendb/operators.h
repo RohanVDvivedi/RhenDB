@@ -76,7 +76,7 @@ void open_btree_index_scan_operator(operator* o);
 
 //-------------------------------------
 
-static void open_btree_index_nested_loop_join_operator(operator* o){};
-static void open_btree_index_nested_loop_semi_join_operator(operator* o){};
+void open_btree_index_nested_loop_join_operator(operator* o);
+void open_btree_index_nested_loop_semi_join_operator(operator* o);
 
 #endif
