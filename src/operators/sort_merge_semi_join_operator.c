@@ -230,10 +230,8 @@ static void* next_tuple(operator* o, int* error_code)
 							this_state->left_input_operator = NULL;
 							break;
 						}
-						else
-						{
-							revise_key_datums_for_left_input_tuple(o, this_state->left_tuple_key_datums, this_state->left_tuple);
-						}
+
+						revise_key_datums_for_left_input_tuple(o, this_state->left_tuple_key_datums, this_state->left_tuple);
 						if(0 != compare_datums3_rhendb(this_state->left_side_first_tuple_key_datums,
 														this_state->left_tuple_key_datums,
 														this_state->left_key_dtis,
@@ -243,6 +241,16 @@ static void* next_tuple(operator* o, int* error_code)
 						}
 						else
 						{
+							// when join_expr is absent, and it is an anti join, requiring us to produce all un-matched tuples
+							// then every tuple in this batch just matches so we would just skip
+							// i.e. if join_expr is NULL, and we are not required to produce matched tuples, we drop all rest of the matched tuples
+							if(o->desc->params.sort_merge_semi_join.join_expr == NULL && (!(DOES_PRODUCE_MATCHED_LEFT_TUPLES(o->desc->params.sort_merge_semi_join.stype))))
+							{
+								free(this_state->left_tuple);
+								this_state->left_tuple = NULL;
+								continue;
+							}
+
 							if(this_state->left_first_batch_size <= o->desc->params.sort_merge_semi_join.min_block_size)
 							{
 								this_state->left_first_batch_size += get_tuple_size(this_state->left_tuple_def, this_state->left_tuple);
@@ -273,10 +281,8 @@ static void* next_tuple(operator* o, int* error_code)
 							this_state->right_input_operator = NULL;
 							break;
 						}
-						else
-						{
-							revise_key_datums_for_right_input_tuple(o, this_state->right_tuple_key_datums, this_state->right_tuple);
-						}
+
+						revise_key_datums_for_right_input_tuple(o, this_state->right_tuple_key_datums, this_state->right_tuple);
 						if(0 != compare_datums3_rhendb(this_state->right_side_first_tuple_key_datums,
 														this_state->right_tuple_key_datums,
 														this_state->right_key_dtis,
@@ -286,6 +292,15 @@ static void* next_tuple(operator* o, int* error_code)
 						}
 						else
 						{
+							// if there is no join_expr, we can just drop every one of the rest of the tuples
+							// because when join_expr is absent, we need only 1 match to select all of then or discard all of them
+							if(o->desc->params.sort_merge_semi_join.join_expr == NULL)
+							{
+								free(this_state->right_tuple);
+								this_state->right_tuple = NULL;
+								continue;
+							}
+
 							if(this_state->right_first_batch_size <= o->desc->params.sort_merge_semi_join.min_block_size)
 							{
 								this_state->right_first_batch_size += get_tuple_size(this_state->right_tuple_def, this_state->right_tuple);
