@@ -1,8 +1,5 @@
 PICKED TASKS
 
- * review and test filter_NULLs and absentees operator
- * make sure to test the NULL containing joins and make the harness use it, to test against postgresql, with a NULL containing joins
-
  * make aggregation operators tolerant enough to become the window functions
 
 -----------------------------------------------------------------
