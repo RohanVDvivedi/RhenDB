@@ -1,6 +1,6 @@
 PICKED TASKS
 
- * filter_NULL_and_absents_operator, takes in list of positional_accessors and make sure the tuple is not output if the values at those positions in the tuple are NULL or not existent
+ * filter_NULLs_and_absents_operator, takes in list of positional_accessors and make sure the tuple is not output if the values at those positions in the tuple are NULL or not existent
 
 -----------------------------------------------------------------
 
