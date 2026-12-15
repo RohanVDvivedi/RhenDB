@@ -329,8 +329,14 @@ void* project_to_scan_dml_output_tuple_def(rhendb* rdb, const tuple_def* output_
 
 void destroy_scan_dml_output_tuple_def(tuple_def* output_tuple_def, int output_flags)
 {
-	if(output_tuple_def == NULL || MUST_OUTPUT_HEAP_TUPLE_ONLY(output_flags))
+	if(output_tuple_def == NULL)
 		return ;
+
+	if(MUST_OUTPUT_HEAP_TUPLE_ONLY(output_flags))
+	{
+		free(output_tuple_def);
+		return ;
+	}
 
 	free(output_tuple_def->type_info);
 	free(output_tuple_def);
