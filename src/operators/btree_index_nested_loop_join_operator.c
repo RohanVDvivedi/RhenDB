@@ -154,8 +154,8 @@ static void destroy_state(operator* o)
 
 		// undo the stale pointers
 		operator_desc* right_index_scan_operator_descriptor = (operator_desc*) get_from_front_of_arraylist(&(o->desc->params.btree_index_nested_loop_join.btree_index_lookup_qpd->operator_descriptors), 0);
-		right_index_scan_operator_descriptor->params.btree_index_scan.conditions.start_from_key_tuple = NULL;
-		right_index_scan_operator_descriptor->params.btree_index_scan.conditions.last_until_key_tuple = NULL;
+		right_index_scan_operator_descriptor->params.btree_index_scan.conditions.start_from_key_tuple = DUMMY_KEY_TUPLE;
+		right_index_scan_operator_descriptor->params.btree_index_scan.conditions.last_until_key_tuple = DUMMY_KEY_TUPLE;
 
 		if(this_state->left_input_operator != NULL)
 			this_state->left_input_operator->destroy_state(this_state->left_input_operator);

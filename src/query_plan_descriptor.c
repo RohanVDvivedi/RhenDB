@@ -20,6 +20,9 @@
 #include<stdio.h>
 #include<string.h>
 
+static char DUMMY_KEY_TUPLE_BYTE = 'B';
+const void* DUMMY_KEY_TUPLE = &DUMMY_KEY_TUPLE_BYTE;
+
 static const positional_accessor btree_index_nlp_part_id[1] = {STATIC_POSITION(0)};
 static const positional_accessor btree_index_nlp_tupl_pt[1] = {STATIC_POSITION(1)};
 
@@ -1656,10 +1659,9 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 	// make a index lookup query plan descriptor
 	query_plan_desc* btree_index_lookup_qpd = get_new_query_plan_descriptor(qpd->curr_tx, NULL);
 	{
-		char temp = 'a';
 		btree_index_conditional temp_conditions = conditions;
-		temp_conditions.start_from_key_tuple = &temp;
-		temp_conditions.last_until_key_tuple = &temp;
+		temp_conditions.start_from_key_tuple = DUMMY_KEY_TUPLE;
+		temp_conditions.last_until_key_tuple = DUMMY_KEY_TUPLE;
 		operator_desc* index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, temp_conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
 		if(index_scan == NULL)
 		{
@@ -1667,10 +1669,6 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 			destroy_query_plan_descriptor(btree_index_lookup_qpd);
 			return NULL;
 		}
-
-		// null them back, they will need to be populated before you make a query plan out of it inside the operator
-		index_scan->params.btree_index_scan.conditions.start_from_key_tuple = NULL;
-		index_scan->params.btree_index_scan.conditions.last_until_key_tuple = NULL;
 
 		operator_desc* point_lookup = insert_pointer_lookup_operator_descriptor(btree_index_lookup_qpd, index_scan, findx->ftabl, btree_index_nlp_part_id, btree_index_nlp_tupl_pt, lookup_batch_size, HEAP_TUPLE_ONLY_IN_OUTPUT, MVCC_CHECKS_ENABLED);
 		if(point_lookup == NULL)
@@ -2034,10 +2032,9 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 	// make a index lookup query plan descriptor
 	query_plan_desc* btree_index_lookup_qpd = get_new_query_plan_descriptor(qpd->curr_tx, NULL);
 	{
-		char temp = 'a';
 		btree_index_conditional temp_conditions = conditions;
-		temp_conditions.start_from_key_tuple = &temp;
-		temp_conditions.last_until_key_tuple = &temp;
+		temp_conditions.start_from_key_tuple = DUMMY_KEY_TUPLE;
+		temp_conditions.last_until_key_tuple = DUMMY_KEY_TUPLE;
 		operator_desc* index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, temp_conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
 		if(index_scan == NULL)
 		{
@@ -2045,10 +2042,6 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 			destroy_query_plan_descriptor(btree_index_lookup_qpd);
 			return NULL;
 		}
-
-		// null them back, they will need to be populated before you make a query plan out of it inside the operator
-		index_scan->params.btree_index_scan.conditions.start_from_key_tuple = NULL;
-		index_scan->params.btree_index_scan.conditions.last_until_key_tuple = NULL;
 
 		// if join_expr is NULL, we can get away with only table_id in the output
 		operator_desc* point_lookup = insert_pointer_lookup_operator_descriptor(btree_index_lookup_qpd, index_scan, findx->ftabl, btree_index_nlp_part_id, btree_index_nlp_tupl_pt, lookup_batch_size, ((join_expr == NULL) ? (TABLE_ID_IN_OUTPUT) : (HEAP_TUPLE_ONLY_IN_OUTPUT)), MVCC_CHECKS_ENABLED);

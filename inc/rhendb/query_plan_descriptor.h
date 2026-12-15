@@ -292,19 +292,21 @@ struct pointer_lookup_operator_params
 	int additional_flags;
 };
 
+extern const void* DUMMY_KEY_TUPLE;
+
 typedef struct btree_index_conditional btree_index_conditional;
 struct btree_index_conditional
 {
 	// keys can be NULL for MIN and MAX tuples
 
-	void* start_from_key_tuple;
-	const tuple_def* start_from_key_def;
+	void* start_from_key_tuple; // only referenced, never destroyed inside
+	const tuple_def* start_from_key_def; // only referenced, never destroyed inside
 	positional_accessor* start_from_key_pos;
 	uint32_t start_from_key_element_count;
 	find_position start_fpos;
 
-	void* last_until_key_tuple; // borrowed
-	const tuple_def* last_until_key_def;
+	void* last_until_key_tuple; // only referenced, never destroyed inside
+	const tuple_def* last_until_key_def; // only referenced, never destroyed inside
 	positional_accessor* last_until_key_pos;
 	uint32_t last_until_key_element_count;
 	find_position last_fpos;
@@ -522,6 +524,7 @@ operator_desc* insert_pointer_lookup_operator_descriptor(query_plan_desc* qpd, o
 operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd, const fetched_index* findx, uint64_t* partition_indices, uint64_t partition_indices_count, btree_index_conditional conditions, int output_flags);
 
 // the start_from_key_tuple and last_until_key_tuple, in the conditions below will be made to hold the left side tuple for the perforpose of scanning the index
+// for the below 2 joins, the conditions only needs : key_pos-es, key_element_count-s and the fpos-es;
 operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, join_preserve_type ptype, uint64_t lookup_batch_size, sql_expression* join_expr);
 operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, semi_join_type stype, uint64_t lookup_batch_size, sql_expression* join_expr);
 
