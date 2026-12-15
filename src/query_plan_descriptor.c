@@ -2332,6 +2332,8 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 	operator_resource_counter result = {.buffer_counter = 2 + 2 /* 2 buffers for index iterator and 2 or the start_from_key and last_until_key comparisons*/, .thread_counter = 1};
 
 	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_BTREE_INDEX_SCAN);
+	conditions.start_from_key_pos = deep_clone_positional_accessors(conditions.start_from_key_pos, conditions.start_from_key_element_count);
+	conditions.last_until_key_pos = deep_clone_positional_accessors(conditions.last_until_key_pos, conditions.last_until_key_element_count);
 	d->params.btree_index_scan = (btree_index_scan_operator_params){findx, deep_clone_uint64_array(partition_indices, partition_indices_count), partition_indices_count, conditions, output_flags};
 	d->output_tuple_def = get_index_scan_output_tuple_def(qpd->curr_tx->rdb, findx, output_flags);
 	d->resource_counter = result;
@@ -2497,6 +2499,10 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			case OP_POINTER_LOOKUP :
 				free_positional_accessors(d->params.pointer_lookup.partition_id_from_source_positional_accessor, 1);
 				free_positional_accessors(d->params.pointer_lookup.tuple_pointer_from_source_positional_accessor, 1);
+				break;
+			case OP_BTREE_INDEX_SCAN :
+				free_positional_accessors(d->params.btree_index_scan.conditions.start_from_key_pos, d->params.btree_index_scan.conditions.start_from_key_element_count);
+				free_positional_accessors(d->params.btree_index_scan.conditions.last_until_key_pos, d->params.btree_index_scan.conditions.last_until_key_element_count);
 				break;
 			default :
 				break;

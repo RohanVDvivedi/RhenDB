@@ -301,13 +301,13 @@ struct btree_index_conditional
 
 	void* start_from_key_tuple; // only referenced, never destroyed inside
 	const tuple_def* start_from_key_def; // only referenced, never destroyed inside
-	positional_accessor* start_from_key_pos;
+	positional_accessor* start_from_key_pos; // cloned internally
 	uint32_t start_from_key_element_count;
 	find_position start_fpos;
 
 	void* last_until_key_tuple; // only referenced, never destroyed inside
 	const tuple_def* last_until_key_def; // only referenced, never destroyed inside
-	positional_accessor* last_until_key_pos;
+	positional_accessor* last_until_key_pos; // cloned internally
 	uint32_t last_until_key_element_count;
 	find_position last_fpos;
 
