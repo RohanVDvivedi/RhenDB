@@ -1661,7 +1661,9 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 	{
 		btree_index_conditional temp_conditions = conditions;
 		temp_conditions.start_from_key_tuple = DUMMY_KEY_TUPLE;
+		temp_conditions.start_from_key_def = left_input_tuple_def;
 		temp_conditions.last_until_key_tuple = DUMMY_KEY_TUPLE;
+		temp_conditions.last_until_key_def = left_input_tuple_def;
 		operator_desc* index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, temp_conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
 		if(index_scan == NULL)
 		{
@@ -2034,7 +2036,9 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 	{
 		btree_index_conditional temp_conditions = conditions;
 		temp_conditions.start_from_key_tuple = DUMMY_KEY_TUPLE;
+		temp_conditions.start_from_key_def = left_input_tuple_def;
 		temp_conditions.last_until_key_tuple = DUMMY_KEY_TUPLE;
+		temp_conditions.last_until_key_def = left_input_tuple_def;
 		operator_desc* index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, temp_conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
 		if(index_scan == NULL)
 		{
