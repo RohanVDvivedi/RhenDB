@@ -1,6 +1,7 @@
 PICKED TASKS
 
- * filter_NULLs_and_absents_operator, takes in list of positional_accessors and make sure the tuple is not output if the values at those positions in the tuple are NULL or not existent
+ * review and test filter_NULLs and absentees operator
+ * make sure to test the NULL containing joins and make the harness use it, to test against postgresql, with a NULL containing joins
 
  * make aggregation operators tolerant enough to become the window functions
 
