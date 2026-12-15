@@ -292,7 +292,7 @@ struct pointer_lookup_operator_params
 	int additional_flags;
 };
 
-extern const void* DUMMY_KEY_TUPLE;
+extern void * const DUMMY_KEY_TUPLE;
 
 typedef struct btree_index_conditional btree_index_conditional;
 struct btree_index_conditional

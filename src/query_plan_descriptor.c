@@ -21,7 +21,7 @@
 #include<string.h>
 
 static char DUMMY_KEY_TUPLE_BYTE = 'B';
-const void* DUMMY_KEY_TUPLE = &DUMMY_KEY_TUPLE_BYTE;
+void * const DUMMY_KEY_TUPLE = &DUMMY_KEY_TUPLE_BYTE;
 
 static const positional_accessor btree_index_nlp_part_id[1] = {STATIC_POSITION(0)};
 static const positional_accessor btree_index_nlp_tupl_pt[1] = {STATIC_POSITION(1)};
