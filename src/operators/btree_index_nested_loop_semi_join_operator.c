@@ -131,6 +131,11 @@ static void destroy_state(operator* o)
 	{
 		op_state* this_state = o->state;
 
+		// set it in the first operator descriptor that has to be btree_index scan in the right side scan
+		operator_desc* right_index_scan_operator_descriptor = (operator_desc*) get_from_front_of_arraylist(&(o->desc->params.btree_index_nested_loop_semi_join.btree_index_lookup_qpd->operator_descriptors), 0);
+		right_index_scan_operator_descriptor->params.btree_index_scan.conditions.start_from_key_tuple = NULL;
+		right_index_scan_operator_descriptor->params.btree_index_scan.conditions.last_until_key_tuple = NULL;
+
 		if(this_state->left_input_operator != NULL)
 			this_state->left_input_operator->destroy_state(this_state->left_input_operator);
 
