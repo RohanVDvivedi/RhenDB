@@ -102,6 +102,14 @@ struct cardinality_multiplier_operator_params
 	positional_accessor* card_mul_pos;
 };
 
+typedef struct filter_NULLs_and_absentees_operator_params filter_NULLs_and_absentees_operator_params;
+struct filter_NULLs_and_absentees_operator_params
+{
+	uint64_t input_operator_index;
+	positional_accessor* filter_positions;
+	uint32_t filter_positions_count;
+};
+
 typedef struct projection_operator_params projection_operator_params;
 struct projection_operator_params
 {
@@ -352,6 +360,7 @@ enum operator_descriptor_type
 
 	OP_SELECTION,
 	OP_CARDINALITY_MULTIPLIER,
+	OP_FILTER_NULLS_AND_ABSENTEES,
 	OP_PROJECTION,
 	OP_SCALAR_PROJECTION,
 
@@ -405,6 +414,7 @@ struct operator_desc
 
 		selection_operator_params                     selection;
 		cardinality_multiplier_operator_params        cardinality_multiplier;
+		filter_NULLs_and_absentees_operator_params    filter_NULLs_and_absentees;
 		projection_operator_params                    projection;
 		scalar_projection_operator_params             scalar_projection;
 
@@ -480,6 +490,7 @@ operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, ope
 
 operator_desc* insert_selection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, sql_expression* expr);
 operator_desc* insert_cardinality_multiplier_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* card_mul_pos);
+operator_desc* insert_filter_NULLs_and_absentees_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* filter_positions, uint32_t filter_positions_count);
 operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const char* output_name, projection_description* projection_descriptions, uint32_t projection_descriptions_count);
 operator_desc* insert_scalar_projection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* scalar_pos);
 

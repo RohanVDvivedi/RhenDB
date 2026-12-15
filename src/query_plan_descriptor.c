@@ -573,6 +573,48 @@ operator_desc* insert_cardinality_multiplier_operator_descriptor(query_plan_desc
 	return d;
 }
 
+operator_desc* insert_filter_NULLs_and_absentees_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* filter_positions, uint32_t filter_positions_count)
+{
+	if(input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, input_operator_desc))
+	{
+		printf("input_operator_desc invalid for filter_NULLs_and_absentees_operator_descriptor\n");
+		return NULL;
+	}
+
+	if(input_operator_desc->consumers_count > 0)
+	{
+		printf("an input_operator_desc already has a consumer for filter_NULLs_and_absentees_operator_descriptor\n");
+		return NULL;
+	}
+
+	const tuple_def* input_tuple_def = input_operator_desc->output_tuple_def;
+	if(input_tuple_def == NULL)
+	{
+		printf("input operator descriptor has no output_tuple_def for filter_NULLs_and_absentees_operator_descriptor\n");
+		return NULL;
+	}
+
+	if(filter_positions_count == 0)
+	{
+		printf("filter_positions_count must not be 0 for filter_NULLs_and_absentees_operator_descriptor\n");
+		return NULL;
+	}
+
+	operator_resource_counter result = {};
+
+	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_FILTER_NULLS_AND_ABSENTEES);
+	d->params.filter_NULLs_and_absentees = (filter_NULLs_and_absentees_operator_params){input_operator_desc->index, deep_clone_positional_accessors(filter_positions, filter_positions_count), filter_positions_count};
+	d->output_tuple_def = input_tuple_def;
+	d->resource_counter = result;
+	d->expr_eval_context = NULL;
+
+	input_operator_desc->consumers_count++;
+
+	qpd->output_tuple_def = d->output_tuple_def;
+
+	return d;
+}
+
 operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, tuples_down_counter result_counter, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, const compare_direction* key_compare_direction, uint32_t N_way_sort, uint64_t min_run_size)
 {
 	if(input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, input_operator_desc))
@@ -2430,6 +2472,9 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			case OP_CARDINALITY_MULTIPLIER :
 				free_positional_accessors(d->params.cardinality_multiplier.card_mul_pos, 1);
 				break;
+			case OP_FILTER_NULLS_AND_ABSENTEES :
+				free_positional_accessors(d->params.filter_NULLs_and_absentees.filter_positions, d->params.filter_NULLs_and_absentees.filter_positions_count);
+				break;
 			case OP_PROJECTION :
 				free_projection_descriptions(d->params.projection.projection_descriptions, d->params.projection.projection_descriptions_count);
 				break;
@@ -2481,6 +2526,9 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				break;
 			case OP_CARDINALITY_MULTIPLIER :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.cardinality_multiplier.input_operator_index))->consumers_count--;
+				break;
+			case OP_FILTER_NULLS_AND_ABSENTEES :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.filter_NULLs_and_absentees.input_operator_index))->consumers_count--;
 				break;
 			case OP_PROJECTION :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.projection.input_operator_index))->consumers_count--;

@@ -135,6 +135,9 @@ query_plan* get_new_query_plan(const query_plan_desc* desc)
 			case OP_CARDINALITY_MULTIPLIER :
 				open_cardinality_multiplier_operator(o);
 				break;
+			case OP_FILTER_NULLS_AND_ABSENTEES :
+				open_filter_NULLs_and_absentees_operator(o);
+				break;
 			case OP_PROJECTION :
 				open_projection_operator(o);
 				break;
