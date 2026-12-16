@@ -73,6 +73,18 @@ static void* produce_join_result(operator* o, const void* left_tuple, const void
 	return output_tuple;
 }
 
+static int has_any_key_datum_NULL(const void* tuple, const tuple* tpl_d, const positional_accessor* key_element_ids, uint32_t key_element_count)
+{
+	for(uint32_t i = 0; i < key_element_count; i++)
+	{
+		datum uval;
+		const data_type_info* dti_temp;
+		if(!get_value_from_element_from_tuple(&uval, &dti_temp, tpl_d, key_element_ids[i], tuple))
+			return 1;
+	}
+	return 0;
+}
+
 static void* next_tuple(operator* o, int* error_code)
 {
 	// already dead
@@ -104,6 +116,21 @@ static void* next_tuple(operator* o, int* error_code)
 					close_all_partition_files(this_state->right_grash->root);
 				}
 				break;
+			}
+
+			// handle any of the right key being NULL
+			if(has_any_key_datum_NULL(right_tuple, this_state->right_tuple_def, o->desc->params.hash_join.right_key_element_ids, o->desc->params.hash_join.key_element_count))
+			{
+				void* output_tuple = NULL;
+				if(DOES_IT_PRESERVE_RIGHT(o->desc->params.hash_join.ptype)) // it never matches with anything, so if the right has to be preserved output it
+					output_tuple = produce_join_result(o, NULL, right_tuple);
+
+				free(right_tuple);
+
+				if(output_tuple != NULL)
+					return output_tuple;
+
+				continue;
 			}
 
 			// build
@@ -170,6 +197,7 @@ static void* next_tuple(operator* o, int* error_code)
 				}
 				this_state->did_left_tuple_ever_matched = 0;
 
+				// here if any of the left keys is NULL, it is bound to not match with anything on the right, so no checks needed here
 				this_state->right_it = find_equals_in_cash_table(this_state->right_cash, &(this_state->left_probe_key));
 			}
 			else
@@ -273,6 +301,21 @@ static void* next_tuple(operator* o, int* error_code)
 					close_all_partition_files(this_state->left_grash->root);
 				}
 				break;
+			}
+
+			// handle any of the left key being NULL
+			if(has_any_key_datum_NULL(left_tuple, this_state->left_tuple_def, o->desc->params.hash_join.left_key_element_ids, o->desc->params.hash_join.key_element_count))
+			{
+				void* output_tuple = NULL;
+				if(DOES_IT_PRESERVE_LEFT(o->desc->params.hash_join.ptype)) // it never matches with anything, so if the right has to be preserved output it
+					output_tuple = produce_join_result(o, left_tuple, NULL);
+
+				free(left_tuple);
+
+				if(output_tuple != NULL)
+					return output_tuple;
+
+				continue;
 			}
 
 			// build partition
