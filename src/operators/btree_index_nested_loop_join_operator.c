@@ -83,8 +83,8 @@ static void* next_tuple(operator* o, int* error_code)
 			operator_desc* right_index_scan_operator_descriptor = (operator_desc*) get_from_front_of_arraylist(&(o->desc->params.btree_index_nested_loop_join.btree_index_lookup_qpd->operator_descriptors), 0);
 
 			// if left_tuple has keys that become NULL, we skip this tuple right away
-			if(has_any_key_datum_NULL(this_state->left_tuple, this_state->left_tuple_def, (const positional_accessor*) right_index_scan_operator_descriptor->params.btree_index_scan.conditions.start_from_key_def, right_index_scan_operator_descriptor->params.btree_index_scan.conditions.start_from_key_element_count)
-			|| has_any_key_datum_NULL(this_state->left_tuple, this_state->left_tuple_def, (const positional_accessor*) right_index_scan_operator_descriptor->params.btree_index_scan.conditions.last_until_key_def, right_index_scan_operator_descriptor->params.btree_index_scan.conditions.last_until_key_element_count))
+			if(has_any_key_datum_NULL(this_state->left_tuple, this_state->left_tuple_def, (const positional_accessor*) right_index_scan_operator_descriptor->params.btree_index_scan.conditions.start_from_key_pos, right_index_scan_operator_descriptor->params.btree_index_scan.conditions.start_from_key_element_count)
+			|| has_any_key_datum_NULL(this_state->left_tuple, this_state->left_tuple_def, (const positional_accessor*) right_index_scan_operator_descriptor->params.btree_index_scan.conditions.last_until_key_pos, right_index_scan_operator_descriptor->params.btree_index_scan.conditions.last_until_key_element_count))
 			{
 				void* output_tuple = NULL;
 				if(DOES_IT_PRESERVE_LEFT(o->desc->params.btree_index_nested_loop_join.ptype))
