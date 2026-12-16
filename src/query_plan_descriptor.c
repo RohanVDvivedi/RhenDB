@@ -1691,7 +1691,11 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 			uint32_t* dummy = malloc(sizeof(uint32_t) * null_positions_to_check * 2);
 			positional_accessor* dummy2 = malloc(sizeof(positional_accessor) * null_positions_to_check);
 			for(uint32_t i = 0; i < null_positions_to_check; i++)
-				dummy2[i] = STATIC_POSITION(2, i);
+			{
+				dummy[2*i] = 2;
+				dummy[2*i+1] = i;
+				dummy2[i] = (positional_accessor){.positions = &(dummy[2*i]), .positions_length = 2};
+			}
 
 			index_scan = insert_filter_NULLs_and_absentees_operator_descriptor(btree_index_lookup_qpd, index_scan, dummy2, null_positions_to_check);
 			free(dummy); free(dummy2);
@@ -2099,7 +2103,11 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 			uint32_t* dummy = malloc(sizeof(uint32_t) * null_positions_to_check * 2);
 			positional_accessor* dummy2 = malloc(sizeof(positional_accessor) * null_positions_to_check);
 			for(uint32_t i = 0; i < null_positions_to_check; i++)
-				dummy2[i] = STATIC_POSITION(2, i);
+			{
+				dummy[2*i] = 2;
+				dummy[2*i+1] = i;
+				dummy2[i] = (positional_accessor){.positions = &(dummy[2*i]), .positions_length = 2};
+			}
 
 			index_scan = insert_filter_NULLs_and_absentees_operator_descriptor(btree_index_lookup_qpd, index_scan, dummy2, null_positions_to_check);
 			free(dummy); free(dummy2);
