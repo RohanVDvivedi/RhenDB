@@ -58,7 +58,7 @@ static void revise_key_datums_from_tuple(datum* key_datums, const void* tuple, c
 	for(uint32_t i = 0; i < key_element_count && (has_NULL_datum == NULL || (*has_NULL_datum) == 0); i++)
 	{
 		const data_type_info* dti_temp;
-		if(!get_value_from_element_from_tuple(&(key_datums[i]), &dti_temp, tpl_d, key_element_ids[i], tuple))
+		if(!get_value_from_element_from_tuple(&(key_datums[i]), &dti_temp, tpl_d, key_element_ids[i], tuple) || is_datum_NULL(&(key_datums[i])))
 		{
 			key_datums[i] = (*NULL_DATUM);
 			if(has_NULL_datum != NULL)
@@ -104,6 +104,7 @@ static void* next_tuple(operator* o, int* error_code)
 					}
 					this_state->left_input_operator->destroy_state(this_state->left_input_operator);
 					this_state->left_input_operator = NULL;
+					break;
 				}
 
 				int has_any_NULL_datum = 0;
@@ -143,6 +144,7 @@ static void* next_tuple(operator* o, int* error_code)
 					}
 					this_state->right_input_operator->destroy_state(this_state->right_input_operator);
 					this_state->right_input_operator = NULL;
+					break;
 				}
 
 				int has_any_NULL_datum = 0;

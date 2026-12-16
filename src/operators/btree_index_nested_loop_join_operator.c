@@ -52,7 +52,7 @@ static int has_any_key_datum_NULL(const void* tuple, const tuple_def* tpl_d, con
 	{
 		datum uval;
 		const data_type_info* dti_temp;
-		if(!get_value_from_element_from_tuple(&uval, &dti_temp, tpl_d, key_element_ids[i], tuple))
+		if(!get_value_from_element_from_tuple(&uval, &dti_temp, tpl_d, key_element_ids[i], tuple) || is_datum_NULL(&uval))
 			return 1;
 	}
 	return 0;
