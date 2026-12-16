@@ -46,6 +46,18 @@ static void* produce_join_result(operator* o, const void* left_tuple, const void
 	return output_tuple;
 }
 
+static int has_any_key_datum_NULL(const void* tuple, const tuple_def* tpl_d, const positional_accessor* key_element_ids, uint32_t key_element_count)
+{
+	for(uint32_t i = 0; i < key_element_count; i++)
+	{
+		datum uval;
+		const data_type_info* dti_temp;
+		if(!get_value_from_element_from_tuple(&uval, &dti_temp, tpl_d, key_element_ids[i], tuple))
+			return 1;
+	}
+	return 0;
+}
+
 static void* next_tuple(operator* o, int* error_code)
 {
 	// already dead
@@ -69,6 +81,24 @@ static void* next_tuple(operator* o, int* error_code)
 
 			// set it in the first operator descriptor that has to be btree_index scan in the right side scan
 			operator_desc* right_index_scan_operator_descriptor = (operator_desc*) get_from_front_of_arraylist(&(o->desc->params.btree_index_nested_loop_join.btree_index_lookup_qpd->operator_descriptors), 0);
+
+			// if left_tuple has keys that become NULL, we skip this tuple right away
+			if(has_any_key_datum_NULL(this_state->left_tuple, this_state->left_tuple_def, (const positional_accessor*) right_index_scan_operator_descriptor->params.btree_index_scan.conditions.start_from_key_def, right_index_scan_operator_descriptor->params.btree_index_scan.conditions.start_from_key_element_count)
+			|| has_any_key_datum_NULL(this_state->left_tuple, this_state->left_tuple_def, (const positional_accessor*) right_index_scan_operator_descriptor->params.btree_index_scan.conditions.last_until_key_def, right_index_scan_operator_descriptor->params.btree_index_scan.conditions.last_until_key_element_count))
+			{
+				void* output_tuple = NULL;
+				if(DOES_IT_PRESERVE_LEFT(o->desc->params.btree_index_nested_loop_join.ptype))
+					output_tuple = produce_join_result(o, this_state->left_tuple, NULL);
+
+				free(this_state->left_tuple);
+				this_state->left_tuple = NULL;
+
+				if(output_tuple != NULL)
+					return output_tuple;
+
+				continue;
+			}
+
 			right_index_scan_operator_descriptor->params.btree_index_scan.conditions.start_from_key_tuple = this_state->left_tuple;
 			right_index_scan_operator_descriptor->params.btree_index_scan.conditions.last_until_key_tuple = this_state->left_tuple;
 
