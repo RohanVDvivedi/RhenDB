@@ -1663,13 +1663,47 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 		conditions.start_from_key_def = left_input_tuple_def;
 		conditions.last_until_key_tuple = DUMMY_KEY_TUPLE;
 		conditions.last_until_key_def = left_input_tuple_def;
-		operator_desc* index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
+
+		operator_desc* index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT | INDEX_TUPLE_IN_OUTPUT);
 		if(index_scan == NULL)
 		{
 			printf("failed index scan init for btree_index_nested_loop_join_operator_descriptor\n");
 			destroy_query_plan_descriptor(btree_index_lookup_qpd);
 			return NULL;
 		}
+
+		uint32_t null_positions_to_check = max(index_scan->params.btree_index_scan.conditions.start_from_key_element_count, index_scan->params.btree_index_scan.conditions.last_until_key_element_count);
+
+		if(null_positions_to_check == 0) // if NULL checks need not be done we do not need INDEX_TUPLE_IN_OUTPUT
+		{
+			destroy_most_recently_inserted_operator_descriptor(qpd);
+
+			index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
+			if(index_scan == NULL)
+			{
+				printf("failed index scan init for btree_index_nested_loop_join_operator_descriptor\n");
+				destroy_query_plan_descriptor(btree_index_lookup_qpd);
+				return NULL;
+			}
+		}
+		else
+		{
+			uint32_t* dummy = malloc(sizeof(uint32_t) * null_positions_to_check * 2);
+			positional_accessor* dummy2 = malloc(sizeof(positional_accessor) * null_positions_to_check);
+			for(uint32_t i = 0; i < null_positions_to_check; i++)
+				dummy2[i] = STATIC_POSITION(2, i);
+
+			index_scan = insert_filter_NULLs_and_absentees_operator_descriptor(qpd, index_scan, dummy2, null_positions_to_check);
+			free(dummy); free(dummy2);
+			if(index_scan == NULL)
+			{
+				printf("failed index filter init for btree_index_nested_loop_join_operator_descriptor\n");
+				destroy_query_plan_descriptor(btree_index_lookup_qpd);
+				return NULL;
+			}
+		}
+
+		// correct index scan is now prepared
 
 		operator_desc* point_lookup = insert_pointer_lookup_operator_descriptor(btree_index_lookup_qpd, index_scan, findx->ftabl, btree_index_nlp_part_id, btree_index_nlp_tupl_pt, lookup_batch_size, HEAP_TUPLE_ONLY_IN_OUTPUT, MVCC_CHECKS_ENABLED);
 		if(point_lookup == NULL)
@@ -2037,13 +2071,47 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 		conditions.start_from_key_def = left_input_tuple_def;
 		conditions.last_until_key_tuple = DUMMY_KEY_TUPLE;
 		conditions.last_until_key_def = left_input_tuple_def;
-		operator_desc* index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
+
+		operator_desc* index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT | INDEX_TUPLE_IN_OUTPUT);
 		if(index_scan == NULL)
 		{
 			printf("failed index scan init for btree_index_nested_loop_semi_join_operator_descriptor\n");
 			destroy_query_plan_descriptor(btree_index_lookup_qpd);
 			return NULL;
 		}
+
+		uint32_t null_positions_to_check = max(index_scan->params.btree_index_scan.conditions.start_from_key_element_count, index_scan->params.btree_index_scan.conditions.last_until_key_element_count);
+
+		if(null_positions_to_check == 0) // if NULL checks need not be done we do not need INDEX_TUPLE_IN_OUTPUT
+		{
+			destroy_most_recently_inserted_operator_descriptor(qpd);
+
+			index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
+			if(index_scan == NULL)
+			{
+				printf("failed index scan init for btree_index_nested_loop_semi_join_operator_descriptor\n");
+				destroy_query_plan_descriptor(btree_index_lookup_qpd);
+				return NULL;
+			}
+		}
+		else
+		{
+			uint32_t* dummy = malloc(sizeof(uint32_t) * null_positions_to_check * 2);
+			positional_accessor* dummy2 = malloc(sizeof(positional_accessor) * null_positions_to_check);
+			for(uint32_t i = 0; i < null_positions_to_check; i++)
+				dummy2[i] = STATIC_POSITION(2, i);
+
+			index_scan = insert_filter_NULLs_and_absentees_operator_descriptor(qpd, index_scan, dummy2, null_positions_to_check);
+			free(dummy); free(dummy2);
+			if(index_scan == NULL)
+			{
+				printf("failed index filter init for btree_index_nested_loop_semi_join_operator_descriptor\n");
+				destroy_query_plan_descriptor(btree_index_lookup_qpd);
+				return NULL;
+			}
+		}
+
+		// correct index scan is now prepared
 
 		// if join_expr is NULL, we can get away with only table_id in the output
 		operator_desc* point_lookup = insert_pointer_lookup_operator_descriptor(btree_index_lookup_qpd, index_scan, findx->ftabl, btree_index_nlp_part_id, btree_index_nlp_tupl_pt, lookup_batch_size, ((join_expr == NULL) ? (TABLE_ID_IN_OUTPUT) : (HEAP_TUPLE_ONLY_IN_OUTPUT)), MVCC_CHECKS_ENABLED);
