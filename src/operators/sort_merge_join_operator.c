@@ -51,26 +51,33 @@ struct op_state
 	const data_type_info** right_key_dtis;
 };
 
-static void revise_key_datums_from_tuple(datum* key_datums, const void* tuple, const tuple_def* tpl_d, const positional_accessor* key_element_ids, uint32_t key_element_count)
+static void revise_key_datums_from_tuple(datum* key_datums, const void* tuple, const tuple_def* tpl_d, const positional_accessor* key_element_ids, uint32_t key_element_count, int* has_NULL_datum)
 {
-	for(uint32_t i = 0; i < key_element_count; i++)
+	if(has_NULL_datum != NULL)
+		(*has_NULL_datum) = 0;
+
+	for(uint32_t i = 0; (i < key_element_count) && (has_NULL_datum == NULL || (*has_NULL_datum) == 0); i++)
 	{
 		const data_type_info* dti_temp;
 		if(!get_value_from_element_from_tuple(&(key_datums[i]), &dti_temp, tpl_d, key_element_ids[i], tuple))
+		{
 			key_datums[i] = (*NULL_DATUM);
+			if(has_NULL_datum != NULL)
+				(*has_NULL_datum) = 1;
+		}
 	}
 }
 
-static void revise_key_datums_for_left_input_tuple(operator* o, datum* key_datums, const void* tuple)
+static void revise_key_datums_for_left_input_tuple(operator* o, datum* key_datums, const void* tuple, int* has_NULL_datum)
 {
 	op_state* this_state = o->state;
-	revise_key_datums_from_tuple(key_datums, tuple, this_state->left_tuple_def, o->desc->params.sort_merge_join.left_key_element_ids, o->desc->params.sort_merge_join.key_element_count);
+	revise_key_datums_from_tuple(key_datums, tuple, this_state->left_tuple_def, o->desc->params.sort_merge_join.left_key_element_ids, o->desc->params.sort_merge_join.key_element_count, has_NULL_datum);
 }
 
-static void revise_key_datums_for_right_input_tuple(operator* o, datum* key_datums, const void* tuple)
+static void revise_key_datums_for_right_input_tuple(operator* o, datum* key_datums, const void* tuple, int* has_NULL_datum)
 {
 	op_state* this_state = o->state;
-	revise_key_datums_from_tuple(key_datums, tuple, this_state->right_tuple_def, o->desc->params.sort_merge_join.right_key_element_ids, o->desc->params.sort_merge_join.key_element_count);
+	revise_key_datums_from_tuple(key_datums, tuple, this_state->right_tuple_def, o->desc->params.sort_merge_join.right_key_element_ids, o->desc->params.sort_merge_join.key_element_count, has_NULL_datum);
 }
 
 static void* produce_join_result(operator* o, const void* left_tuple, const void* right_tuple)
@@ -113,7 +120,7 @@ static void* next_tuple(operator* o, int* error_code)
 		if(get_element_count_arraylist(&(this_state->left_side_equal_first_batch)) == 0) // nothing in the batches
 		{
 			// if left staged tuple is NULL and can be gotten, get it
-			if(this_state->left_input_operator != NULL && this_state->left_tuple == NULL)
+			while(this_state->left_input_operator != NULL && this_state->left_tuple == NULL)
 			{
 				this_state->left_tuple = this_state->left_input_operator->next_tuple(this_state->left_input_operator, error_code);
 				if(this_state->left_tuple == NULL)
@@ -126,15 +133,27 @@ static void* next_tuple(operator* o, int* error_code)
 					this_state->left_input_operator->destroy_state(this_state->left_input_operator);
 					this_state->left_input_operator = NULL;
 				}
-				else
+
+				int has_any_NULL_datum = 0;
+				revise_key_datums_for_left_input_tuple(o, this_state->left_tuple_key_datums, this_state->left_tuple, &has_any_NULL_datum);
+
+				if(has_any_NULL_datum) // if it has any NULL in the key, it matches with no right side
 				{
-					if(this_state->right_input_operator != NULL)
-						revise_key_datums_for_left_input_tuple(o, this_state->left_tuple_key_datums, this_state->left_tuple);
+					void* output_tuple = NULL;
+					if(DOES_IT_PRESERVE_LEFT(o->desc->params.sort_merge_join.ptype))
+						output_tuple = produce_join_result(o, this_state->left_tuple, NULL);
+
+					// left tuple is no longer needed
+					free(this_state->left_tuple);
+					this_state->left_tuple = NULL;
+
+					if(output_tuple != NULL)
+						return output_tuple;
 				}
 			}
 
 			// if right staged tuple is NULL and can be gotten, get it
-			if(this_state->right_input_operator != NULL && this_state->right_tuple == NULL)
+			while(this_state->right_input_operator != NULL && this_state->right_tuple == NULL)
 			{
 				this_state->right_tuple = this_state->right_input_operator->next_tuple(this_state->right_input_operator, error_code);
 				if(this_state->right_tuple == NULL)
@@ -147,10 +166,22 @@ static void* next_tuple(operator* o, int* error_code)
 					this_state->right_input_operator->destroy_state(this_state->right_input_operator);
 					this_state->right_input_operator = NULL;
 				}
-				else
+
+				int has_any_NULL_datum = 0;
+				revise_key_datums_for_right_input_tuple(o, this_state->right_tuple_key_datums, this_state->right_tuple, &has_any_NULL_datum);
+
+				if(has_any_NULL_datum) // if it has any NULL in the key, it matches with no left side
 				{
-					if(this_state->left_input_operator != NULL)
-						revise_key_datums_for_right_input_tuple(o, this_state->right_tuple_key_datums, this_state->right_tuple);
+					void* output_tuple = NULL;
+					if(DOES_IT_PRESERVE_RIGHT(o->desc->params.sort_merge_join.ptype))
+						output_tuple = produce_join_result(o, NULL, this_state->right_tuple);
+
+					// right tuple is no longer needed
+					free(this_state->right_tuple);
+					this_state->right_tuple = NULL;
+
+					if(output_tuple != NULL)
+						return output_tuple;
 				}
 			}
 
@@ -249,7 +280,7 @@ static void* next_tuple(operator* o, int* error_code)
 						}
 						else
 						{
-							revise_key_datums_for_left_input_tuple(o, this_state->left_tuple_key_datums, this_state->left_tuple);
+							revise_key_datums_for_left_input_tuple(o, this_state->left_tuple_key_datums, this_state->left_tuple, NULL);
 						}
 						if(0 != compare_datums3_rhendb(this_state->left_side_first_tuple_key_datums,
 														this_state->left_tuple_key_datums,
@@ -292,7 +323,7 @@ static void* next_tuple(operator* o, int* error_code)
 						}
 						else
 						{
-							revise_key_datums_for_right_input_tuple(o, this_state->right_tuple_key_datums, this_state->right_tuple);
+							revise_key_datums_for_right_input_tuple(o, this_state->right_tuple_key_datums, this_state->right_tuple, NULL);
 						}
 						if(0 != compare_datums3_rhendb(this_state->right_side_first_tuple_key_datums,
 														this_state->right_tuple_key_datums,
