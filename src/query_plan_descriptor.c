@@ -2303,6 +2303,13 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 				return NULL;
 			}
 		}
+		else // normalize
+		{
+			conditions.start_from_key_tuple = NULL;
+			conditions.start_from_key_def = NULL;
+			conditions.start_from_key_pos = NULL;
+			conditions.start_from_key_element_count = 0;
+		}
 
 		if(conditions.last_fpos != MIN && conditions.last_fpos != MAX)
 		{
@@ -2326,6 +2333,13 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 				printf("last_until_key definitions incompatible for btree_index_scan_operator_descriptor\n");
 				return NULL;
 			}
+		}
+		else // normalize
+		{
+			conditions.last_until_key_tuple = NULL;
+			conditions.last_until_key_def = NULL;
+			conditions.last_until_key_pos = NULL;
+			conditions.last_until_key_element_count = 0;
 		}
 	}
 
