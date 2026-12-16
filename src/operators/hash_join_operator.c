@@ -73,7 +73,7 @@ static void* produce_join_result(operator* o, const void* left_tuple, const void
 	return output_tuple;
 }
 
-static int has_any_key_datum_NULL(const void* tuple, const tuple* tpl_d, const positional_accessor* key_element_ids, uint32_t key_element_count)
+static int has_any_key_datum_NULL(const void* tuple, const tuple_def* tpl_d, const positional_accessor* key_element_ids, uint32_t key_element_count)
 {
 	for(uint32_t i = 0; i < key_element_count; i++)
 	{
