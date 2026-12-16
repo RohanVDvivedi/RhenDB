@@ -1676,7 +1676,7 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 
 		if(null_positions_to_check == 0) // if NULL checks need not be done we do not need INDEX_TUPLE_IN_OUTPUT
 		{
-			destroy_most_recently_inserted_operator_descriptor(qpd);
+			destroy_most_recently_inserted_operator_descriptor(btree_index_lookup_qpd);
 
 			index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
 			if(index_scan == NULL)
@@ -1693,7 +1693,7 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 			for(uint32_t i = 0; i < null_positions_to_check; i++)
 				dummy2[i] = STATIC_POSITION(2, i);
 
-			index_scan = insert_filter_NULLs_and_absentees_operator_descriptor(qpd, index_scan, dummy2, null_positions_to_check);
+			index_scan = insert_filter_NULLs_and_absentees_operator_descriptor(btree_index_lookup_qpd, index_scan, dummy2, null_positions_to_check);
 			free(dummy); free(dummy2);
 			if(index_scan == NULL)
 			{
@@ -2084,7 +2084,7 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 
 		if(null_positions_to_check == 0) // if NULL checks need not be done we do not need INDEX_TUPLE_IN_OUTPUT
 		{
-			destroy_most_recently_inserted_operator_descriptor(qpd);
+			destroy_most_recently_inserted_operator_descriptor(btree_index_lookup_qpd);
 
 			index_scan = insert_btree_index_scan_operator_descriptor(btree_index_lookup_qpd, findx, NULL, 0, conditions, PARTITION_ID_IN_OUTPUT | TUPLE_POINTER_IN_OUTPUT);
 			if(index_scan == NULL)
@@ -2101,7 +2101,7 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 			for(uint32_t i = 0; i < null_positions_to_check; i++)
 				dummy2[i] = STATIC_POSITION(2, i);
 
-			index_scan = insert_filter_NULLs_and_absentees_operator_descriptor(qpd, index_scan, dummy2, null_positions_to_check);
+			index_scan = insert_filter_NULLs_and_absentees_operator_descriptor(btree_index_lookup_qpd, index_scan, dummy2, null_positions_to_check);
 			free(dummy); free(dummy2);
 			if(index_scan == NULL)
 			{
