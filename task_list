@@ -2,6 +2,12 @@ PICKED TASKS
 
  * make aggregation operators tolerant enough to become the window functions
 
+ * make a function to take in page_id, tuple_def on it, and rhendb* and make a mini transaction and evaluate all hint bits and write them to disk in the same mini_transaction, and commit on the same page
+   * if it fails return 0, else on success return 1
+   * call this function on scan and pointer lookup operator, if hint bits get set on any of the access
+   * pass in array to tuple_indices to recalculate them, if NULL do this for all tuples on the page
+   * make a function to get stable hint_bits for any mvcc_header
+
 -----------------------------------------------------------------
 
 * locking mechanisms
