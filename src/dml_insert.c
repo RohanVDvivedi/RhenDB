@@ -507,7 +507,27 @@ uint64_t dml_insert(
 			}
 		}
 
-		fix_unused_space_entries_after_insertions(engine, &local_heap_htan, &httd, 0);
+		if(!is_persistent_page_NULL(&ppage, engine->pam_p) && get_notification_count_for_heap_table_accumulative_notifier(&local_heap_htan) >= HTAN_FIX_THRESHOLD)
+		{
+			if(ppage_unused_space_in_entry != get_unused_space_on_heap_page(&ppage, &(engine->pam_p->pas), partition_tuple_def))
+				push_to_heap_table_accumulative_notifier(&local_heap_htan, insertion_table_partition->heap_root_page_id, ppage_unused_space_in_entry, ppage.page_id);
+
+			int abort_error = 0;
+			release_lock_on_persistent_page(engine->pam_p, NULL, &ppage, NONE_OPTION, &abort_error); // this can not fail
+			if(abort_error)
+				exit(-1);
+
+			// tell htan no page is any longer locked
+			local_heap_htan.locked_page_ids_count = 0;
+
+			// lock released so start the next tuple space search again
+			possible_insertion_index = 0;
+			is_ppage_self_created_new_page = 0;
+			ppage_unused_space_in_entry = 0;
+			page_latches_to_be_borrowed = 0;
+
+			fix_unused_space_entries_after_insertions(engine, &local_heap_htan, &httd, 0);
+		}
 		fix_unused_space_entries_after_insertions(engine, &local_blob_htan, &(engine->bstd.httd), 0);
 
 		// stream the leftover bytes/digits of each extended column past the inlined prefix
