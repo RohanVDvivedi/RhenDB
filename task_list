@@ -1,8 +1,5 @@
 PICKED TASKS
 
- * make ranker_aggregate_function, stores previous value and increments counter and returns that if the produce_output is called
- * stores previous matching value and 1 bit says it is DENSE_RANK or RANK will be in the output, starts with value of 0, and increments by on every new value seen, skips NULLs
-
  * implement sorted_window_operator, works same as simple aggregation operator but outputs per window, it will have partition_element_ids list for that, that can be empty, which makes every tuple its own partition
    * outputs as many rows as inputs
 
