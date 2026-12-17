@@ -128,6 +128,7 @@ static int process_input(const aggregate_function* af_p, void** state_p, const d
 	{
 		if(is_datum_NULL(&((*((rank_state**)state_p))->last_value)))
 		{
+			replace_rank_state(*((rank_state**)state_p), &(inputs[0]), af_p->output_type_info);
 			(*((rank_state**)state_p))->last_value_count = 1;
 			(*((rank_state**)state_p))->last_value_rank = 0;
 		}
@@ -135,7 +136,7 @@ static int process_input(const aggregate_function* af_p, void** state_p, const d
 		{
 			int compare = compare_datum_rhendb(&((*((rank_state**)state_p))->last_value), af_p->output_type_info, &(inputs[0]), af_p->input_type_infos[0], ((rank_context*)(af_p->context_p))->tx);
 
-			if(compare == 0)
+			if(compare == 0) // if compare says they are equal keep the rank the same
 			{
 				(*((rank_state**)state_p))->last_value_count++;
 			}
@@ -180,10 +181,6 @@ static void destroy_state(const aggregate_function* af_p, void** state_p)
 
 static void destroy_aggregate_function(aggregate_function* af_p)
 {
-	// if a new output_tuple_info was allocated to make it nullable then free it
-	if(af_p->output_type_info != af_p->input_type_infos[0])
-		free((void*)af_p->output_type_info);
-
 	free((void*)af_p->context_p);
 	free(af_p);
 }
