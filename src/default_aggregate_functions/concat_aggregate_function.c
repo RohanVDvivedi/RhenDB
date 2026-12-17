@@ -120,11 +120,11 @@ static int produce_output(const aggregate_function* af_p, datum* output, void** 
 		return 1;
 	}
 
-	if(state->result != NULL)
-	{
-		const concat_context* cc = af_p->context_p;
-		concat_state* state = (*state_p);
+	const concat_context* cc = af_p->context_p;
+	concat_state* state = (*state_p);
 
+	if(state->result == NULL)
+	{
 		if(!append_bytes(af_p, state, get_byte_array_dstring(&(cc->suffix)), get_char_count_dstring(&(cc->suffix))))
 		{
 			(*output) = (*NULL_DATUM);

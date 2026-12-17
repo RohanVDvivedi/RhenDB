@@ -181,10 +181,10 @@ static int produce_output(const aggregate_function* af_p, datum* output, void** 
 		return 1;
 	}
 
+	jsonb_state* agg_state = (*state_p);
+
 	if(agg_state->jsonb_array_tuple == NULL)
 	{
-		jsonb_state* agg_state = (*state_p);
-
 		uint32_t total_size = 0;
 		if(!finalize_jsonb(agg_state->jsonb_array_root, &total_size))
 		{
