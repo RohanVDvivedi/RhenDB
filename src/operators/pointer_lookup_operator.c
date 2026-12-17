@@ -240,8 +240,12 @@ static void* next_tuple(operator* o, int* error_code)
 
 				int were_hints_updated = 0;
 				int is_visible = is_tuple_visible_to_mvcc_snapshot(tx->snapshot, &mvcchdr, &(tx->rdb->tsg), &were_hints_updated);
-				if(were_hints_updated)
+				if(were_hints_updated) // if hint bits were updates push this tuple_index to the list
+				{
+					if(is_full_tuple_indices_list(&(this_state->update_hints_tuple_indices)))
+						expand_tuple_indices_list(&(this_state->update_hints_tuple_indices));
 					push_back_to_tuple_indices_list(&(this_state->update_hints_tuple_indices), &(pl.tptr.tuple_index));
+				}
 				if(!is_visible)
 					continue;
 			}
