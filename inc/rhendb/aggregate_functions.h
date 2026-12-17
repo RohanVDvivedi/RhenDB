@@ -67,6 +67,7 @@ struct aggregate_function
 	af_p->destroy_state(af_p, state); // destroy state always at the last, destroys/frees/invalidates the datum output also
 */
 
+// behaves like row_number, if you pass it self
 aggregate_function* get_count_aggregate_function(const data_type_info* input_type_info);
 
 aggregate_function* get_min_max_aggregate_function(transaction* tx, const data_type_info* input_type_info, int is_min);
