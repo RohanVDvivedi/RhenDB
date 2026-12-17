@@ -66,6 +66,16 @@ static int process_input(const aggregate_function* af_p, void** state_p, const d
 
 		concat_state* state = (*state_p);
 
+		if(state->result != NULL) // if there was a previous produce_output was called, then discard it
+		{
+			free(state->result);
+			state->result = NULL;
+
+			// we may also need to undo what it did to concat_result
+			if(get_char_count_dstring(&(state->concat_result)) >= get_char_count_dstring(&(cc->suffix)))
+				discard_chars_from_back_dstring(&(state->concat_result), get_char_count_dstring(&(cc->suffix)));
+		}
+
 		if(state->concats_completed == 0)
 		{
 			if(!append_bytes(af_p, state, get_byte_array_dstring(&(cc->prefix)), get_char_count_dstring(&(cc->prefix))))
