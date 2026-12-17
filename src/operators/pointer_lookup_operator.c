@@ -6,6 +6,8 @@
 
 #include<rhendb/fetched_table.h>
 
+#include<rhendb/mvcc_hints_updater.h>
+
 #include<tupleindexer/heap_page/heap_page.h>
 #include<tupleindexer/heap_table/heap_table.h>
 
@@ -60,6 +62,9 @@ struct op_state
 	// current heap_page to read tuples from, kept latched accross contiguous sorted lookups
 	uint64_t curr_partition_index;
 	persistent_page curr_page;
+
+	// params to update hints on the page
+	tuple_indices_list update_hints_tuple_indices;
 };
 
 static void* next_tuple(operator* o, int* error_code)
@@ -192,12 +197,20 @@ static void* next_tuple(operator* o, int* error_code)
 			{
 				int abort_error = 0;
 
+				uint64_t update_hints_page_id = this_state->curr_page.page_id;
 				release_lock_on_persistent_page(engine->pam_p, NULL, &(this_state->curr_page), NONE_OPTION, &abort_error);
 				if(abort_error)
 				{
 					o->destroy_state(o);
 					(*error_code) = SCAN_READ_MINI_TX_ABORTED;
 					return NULL;
+				}
+
+				// once the page lock is released, we can update hint bits on tuple_indices we collected so far
+				if(!is_empty_tuple_indices_list(&(this_state->update_hints_tuple_indices)))
+				{
+					update_mvcc_hints_on_page(update_hints_page_id, &(this_state->update_hints_tuple_indices), &(ftabl->table_partition_tuple_defs[this_state->curr_partition_index]), tx->rdb);
+					remove_all_from_tuple_indices_list(&(this_state->update_hints_tuple_indices));
 				}
 
 				this_state->curr_page = acquire_persistent_page_with_lock(engine->pam_p, NULL, pl.tptr.page_id, READ_LOCK, &abort_error);
@@ -226,7 +239,10 @@ static void* next_tuple(operator* o, int* error_code)
 				read_mvcc_header(&mvcchdr, mvcc_hdr_datum.tuple_value, &(this_state->mvcc_def));
 
 				int were_hints_updated = 0;
-				if(!is_tuple_visible_to_mvcc_snapshot(tx->snapshot, &mvcchdr, &(tx->rdb->tsg), &were_hints_updated))
+				int is_visible = is_tuple_visible_to_mvcc_snapshot(tx->snapshot, &mvcchdr, &(tx->rdb->tsg), &were_hints_updated);
+				if(were_hints_updated)
+					push_back_to_tuple_indices_list(&(this_state->update_hints_tuple_indices), &(pl.tptr.tuple_index));
+				if(!is_visible)
 					continue;
 			}
 
@@ -241,12 +257,20 @@ static void* next_tuple(operator* o, int* error_code)
 			if(!is_persistent_page_NULL(&(this_state->curr_page), engine->pam_p))
 			{
 				int abort_error = 0;
+				uint64_t update_hints_page_id = this_state->curr_page.page_id;
 				release_lock_on_persistent_page(engine->pam_p, NULL, &(this_state->curr_page), NONE_OPTION, &abort_error);
 				if(abort_error)
 				{
 					o->destroy_state(o);
 					(*error_code) = SCAN_READ_MINI_TX_ABORTED;
 					return NULL;
+				}
+
+				// once the page lock is released, we can update hint bits on tuple_indices we collected so far
+				if(!is_empty_tuple_indices_list(&(this_state->update_hints_tuple_indices)))
+				{
+					update_mvcc_hints_on_page(update_hints_page_id, &(this_state->update_hints_tuple_indices), &(ftabl->table_partition_tuple_defs[this_state->curr_partition_index]), tx->rdb);
+					remove_all_from_tuple_indices_list(&(this_state->update_hints_tuple_indices));
 				}
 			}
 		}
@@ -275,6 +299,8 @@ static void destroy_state(operator* o)
 		if(!is_persistent_page_NULL(&(this_state->curr_page), engine->pam_p))
 			release_lock_on_persistent_page(engine->pam_p, NULL, &(this_state->curr_page), NONE_OPTION, &abort_error);
 
+		deinitialize_tuple_indices_list(&(this_state->update_hints_tuple_indices));
+
 		free(this_state);
 	}
 	o->state = NULL;
@@ -299,6 +325,8 @@ void open_pointer_lookup_operator(operator* o)
 
 	this_state->curr_partition_index = 0;
 	this_state->curr_page = get_NULL_persistent_page(engine->pam_p); // no heap page held yet
+
+	initialize_tuple_indices_list(&(this_state->update_hints_tuple_indices), 10);
 
 	o->next_tuple = next_tuple;
 	o->destroy_state = destroy_state;

@@ -6,6 +6,8 @@
 
 #include<rhendb/fetched_table.h>
 
+#include<rhendb/mvcc_hints_updater.h>
+
 #include<tupleindexer/heap_page/heap_page.h>
 #include<tupleindexer/heap_table/heap_table.h>
 
@@ -33,6 +35,9 @@ struct op_state
 	// cursor within the currently held ppage; the page is done once tuple_index reaches tuple_count
 	uint32_t tuple_index;
 	uint32_t tuple_count;
+
+	// params to update hints on the page
+	tuple_indices_list update_hints_tuple_indices;
 };
 
 static int has_current_partition_index(operator* o)
@@ -158,7 +163,10 @@ static void* next_tuple(operator* o, int* error_code)
 				read_mvcc_header(&mvcchdr, mvcc_hdr_datum.tuple_value, &(this_state->mvcc_def));
 
 				int were_hints_updated = 0;
-				if(!is_tuple_visible_to_mvcc_snapshot(tx->snapshot, &mvcchdr, &(tx->rdb->tsg), &were_hints_updated))
+				int is_visible = is_tuple_visible_to_mvcc_snapshot(tx->snapshot, &mvcchdr, &(tx->rdb->tsg), &were_hints_updated);
+				if(were_hints_updated)
+					push_back_to_tuple_indices_list(&(this_state->update_hints_tuple_indices), &(this_state->tuple_index));
+				if(!is_visible)
 				{
 					this_state->tuple_index++;
 					continue;
@@ -174,6 +182,7 @@ static void* next_tuple(operator* o, int* error_code)
 		// page fully scanned: release its read lock (ppage back to NULL) and advance the iterator.
 		// advancing past the last page lands the iterator at its end, so the lock_and_get above then returns
 		// a NULL page and the partition is closed there; no end-of-scan flag is needed.
+		uint64_t update_hints_page_id = this_state->ppage.page_id;
 		release_lock_on_persistent_page(engine->pam_p, NULL, &(this_state->ppage), NONE_OPTION, &abort_error);
 		if(abort_error)
 		{
@@ -182,6 +191,13 @@ static void* next_tuple(operator* o, int* error_code)
 			return NULL;
 		}
 		this_state->ppage = get_NULL_persistent_page(engine->pam_p);
+
+		// once the page lock is released, we can update hint bits on tuple_indices we collected so far
+		if(!is_empty_tuple_indices_list(&(this_state->update_hints_tuple_indices)))
+		{
+			update_mvcc_hints_on_page(update_hints_page_id, &(this_state->update_hints_tuple_indices), this_state->partition_tuple_def, tx->rdb);
+			remove_all_from_tuple_indices_list(&(this_state->update_hints_tuple_indices));
+		}
 
 		next_heap_table_iterator(this_state->hti_p, NULL, &abort_error);
 		if(abort_error)
@@ -211,6 +227,8 @@ static void destroy_state(operator* o)
 			deinit_heap_table_tuple_definitions(&(this_state->httd));
 		}
 
+		deinitialize_tuple_indices_list(&(this_state->update_hints_tuple_indices));
+
 		free(this_state);
 	}
 	o->state = NULL;
@@ -234,6 +252,8 @@ void open_scan_operator(operator* o)
 
 	this_state->tuple_index = 0;
 	this_state->tuple_count = 0;
+
+	initialize_tuple_indices_list(&(this_state->update_hints_tuple_indices), 10);
 
 	o->next_tuple = next_tuple;
 	o->destroy_state = destroy_state;
