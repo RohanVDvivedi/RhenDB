@@ -257,7 +257,7 @@ static int NUMERIC_update_sum_state(void** state_p, const datum input, const agg
 		sum_state->output_buffer = NULL;
 	}
 
-	// convert innput to input_mpd_t, i.e. materialize it
+	// convert input to input_mpd_t, i.e. materialize it
 	int error_code = 0;
 	mpd_t input_mpd_t = materialize_numeric(input, af_p->input_type_infos[0], tx, 0, &error_code);
 	if(error_code)
@@ -363,7 +363,6 @@ aggregate_function* get_sum_aggregate_function(transaction* tx, const data_type_
 		exit(-1);
 	}
 
-	// context stores persistent_rage_engine here, for this aggregate function
 	af_p->context_p = malloc(sizeof(sum_context));
 	((sum_context*)(af_p->context_p))->tx = tx;
 	((sum_context*)(af_p->context_p))->update_sum_state_callback = get_dedicated_update_sum_state_function(input_type_info);

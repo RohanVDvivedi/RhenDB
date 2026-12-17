@@ -189,7 +189,6 @@ aggregate_function* get_rank_aggregate_function(transaction* tx, const data_type
 {
 	aggregate_function* af_p = malloc(size_of_aggregate_function(1));
 
-	// context stores persistent_rage_engine here, for this aggregate function
 	af_p->context_p = malloc(sizeof(rank_context));
 	((rank_context*)(af_p->context_p))->tx = tx;
 	((rank_context*)(af_p->context_p))->is_dense = is_dense;

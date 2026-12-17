@@ -172,7 +172,6 @@ aggregate_function* get_concat_aggregate_function(transaction* tx, const data_ty
 		exit(-1);
 	}
 
-	// context stores persistent_rage_engine here, for this aggregate function
 	af_p->context_p = malloc(sizeof(concat_context));
 	((concat_context*)(af_p->context_p))->tx = tx;
 	if(!init_copy_dstring(&(((concat_context*)(af_p->context_p))->prefix), &prefix))
@@ -192,7 +191,7 @@ aggregate_function* get_concat_aggregate_function(transaction* tx, const data_ty
 
 	af_p->output_type_info = is_text_type_info(input_type_info) ? tx->rdb->union_text_type_info : tx->rdb->union_blob_type_info;
 
-	af_p->buffers_resource_count = has_extended_type_info(input_type_info, PERSISTENT_EXT_SUB_TYPE); // only the case with extended numeric to be added
+	af_p->buffers_resource_count = has_extended_type_info(input_type_info, PERSISTENT_EXT_SUB_TYPE); // only the case with extended text to be added
 
 	af_p->input_type_infos_count = 1;
 	af_p->input_type_infos[0] = input_type_info;
