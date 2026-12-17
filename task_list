@@ -2,6 +2,9 @@ PICKED TASKS
 
  * make aggregation operators tolerant enough to become the window functions
 
+ * make ranker_aggregate_function, stores previous value and increments counter and returns that if the produce_output is called
+ * stores previous matching value and 1 bit says it is DENSE_RANK or RANK will be in the output, starts with value of 0, and increments by on every new value seen, skips NULLs
+
 -----------------------------------------------------------------
 
 * locking mechanisms
