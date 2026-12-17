@@ -45,7 +45,7 @@ struct aggregate_function
 	usage guide (not exactly C)
 
 	void* state = NULLl;
-	datum ouput = (*NULL_DATUM);
+	datum ouput = (*NULL_DATUM); // not necessary
 
 	af_p->process_input(af_p, &state, inputs_array_0[]);
 	af_p->process_input(af_p, &state, inputs_array_1[]);
@@ -54,14 +54,17 @@ struct aggregate_function
 	.
 	.
 	.
-
-	// then when all input tuples are finished
-
-	af_p->produce_output(af_p, &output, state);
+->	af_p->produce_output(af_p, &output, state);            // must be called after you want aggregate results if a set of rows you have already input
+	af_p->process_input(af_p, &state, inputs_array_2[]);   // this new call invalidates/frees the datum output of the prior produce_output() call
+	af_p->process_input(af_p, &state, inputs_array_3[]);
+	.
+	.
+	.
+->	af_p->produce_output(af_p, &output, state);            // the ability to make multiple produce_output() calls, allows us to get running aggregate results
 
 	// give output to the expecting user
 
-	af_p->destroy_state(af_p, state); // destroy state always at the last
+	af_p->destroy_state(af_p, state); // destroy state always at the last, destroys/frees/invalidates the datum output also
 */
 
 aggregate_function* get_count_aggregate_function(const data_type_info* input_type_info);
