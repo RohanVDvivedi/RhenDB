@@ -146,6 +146,15 @@ static int process_input(const aggregate_function* af_p, void** state_p, const d
 			((jsonb_state*)(*state_p))->jsonb_array_root = new_jsonb_array_node(1);
 			((jsonb_state*)(*state_p))->jsonb_array_tuple = NULL;
 		}
+		else
+		{
+			// if a prior produce_output() was called, free the datum memory associated with it
+			if(((jsonb_state*)(*state_p))->jsonb_array_tuple != NULL)
+			{
+				free(((jsonb_state*)(*state_p))->jsonb_array_tuple);
+				((jsonb_state*)(*state_p))->jsonb_array_tuple = NULL;
+			}
+		}
 
 		jsonb_context* jc = (jsonb_context*)(af_p->context_p);
 		jsonb_node* value = (jc->make_jsonb_callback)(inputs[0], af_p->input_type_infos[0], jc->tx);
