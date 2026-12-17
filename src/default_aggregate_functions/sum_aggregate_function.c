@@ -250,6 +250,13 @@ static int NUMERIC_update_sum_state(void** state_p, const datum input, const agg
 	transaction* tx = ((const sum_context*)(af_p->context_p))->tx;
 	numeric_sum_state* sum_state = (*state_p);
 
+	// if the previous produce_output() created something for outputing datum, free that memory
+	if(sum_state->output_buffer)
+	{
+		free(sum_state->output_buffer);
+		sum_state->output_buffer = NULL;
+	}
+
 	// convert innput to input_mpd_t, i.e. materialize it
 	int error_code = 0;
 	mpd_t input_mpd_t = materialize_numeric(input, af_p->input_type_infos[0], tx, 0, &error_code);
