@@ -172,3 +172,56 @@ transaction_status fetch_status_for_transaction_id_with_hints(transaction_id_wit
 
 	return status;
 }
+
+int requires_mvcc_header_hints_rewrite(mvcc_header* mvcchdr_p, transaction_status_getter* tsg_p)
+{
+	int result = 0;
+
+	if(!(mvcchdr_p->is_xmin_NULL) && (!mvcchdr_p->xmin.is_committed) && (!mvcchdr_p->xmin.is_aborted)) // non-NULL xmin and neither committed nor aborted
+	{
+		switch(get_transaction_status_for_transaction_id(tsg_p, mvcchdr_p->xmin.transaction_id))
+		{
+			case TX_COMMITTED :
+			{
+				mvcchdr_p->xmin.is_committed = 1;
+				result = 1;
+				break;
+			}
+			case TX_ABORTED :
+			{
+				mvcchdr_p->xmin.is_aborted = 1;
+				result = 1;
+				break;
+			}
+			default :
+			{
+				break;
+			}
+		}
+	}
+
+	if(!(mvcchdr_p->is_xmax_NULL) && (!mvcchdr_p->xmax.is_committed) && (!mvcchdr_p->xmax.is_aborted)) // non-NULL xmax and neither committed nor aborted
+	{
+		switch(get_transaction_status_for_transaction_id(tsg_p, mvcchdr_p->xmax.transaction_id))
+		{
+			case TX_COMMITTED :
+			{
+				mvcchdr_p->xmax.is_committed = 1;
+				result = 1;
+				break;
+			}
+			case TX_ABORTED :
+			{
+				mvcchdr_p->xmax.is_aborted = 1;
+				result = 1;
+				break;
+			}
+			default :
+			{
+				break;
+			}
+		}
+	}
+
+	return result;
+}
