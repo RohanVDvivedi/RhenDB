@@ -120,16 +120,19 @@ static int produce_output(const aggregate_function* af_p, datum* output, void** 
 		return 1;
 	}
 
-	const concat_context* cc = af_p->context_p;
-	concat_state* state = (*state_p);
-
-	if(!append_bytes(af_p, state, get_byte_array_dstring(&(cc->suffix)), get_char_count_dstring(&(cc->suffix))))
+	if(state->result != NULL)
 	{
-		(*output) = (*NULL_DATUM);
-		return 0;
-	}
+		const concat_context* cc = af_p->context_p;
+		concat_state* state = (*state_p);
 
-	state->result = tx_temp_store_tbj(get_byte_array_dstring(&(state->concat_result)), get_char_count_dstring(&(state->concat_result)), af_p->output_type_info, cc->tx);
+		if(!append_bytes(af_p, state, get_byte_array_dstring(&(cc->suffix)), get_char_count_dstring(&(cc->suffix))))
+		{
+			(*output) = (*NULL_DATUM);
+			return 0;
+		}
+
+		state->result = tx_temp_store_tbj(get_byte_array_dstring(&(state->concat_result)), get_char_count_dstring(&(state->concat_result)), af_p->output_type_info, cc->tx);
+	}
 
 	(*output) = (datum){.tuple_value = state->result};
 	return 1;
