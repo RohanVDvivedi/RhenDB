@@ -104,7 +104,7 @@ typedef struct min_max_context min_max_context;
 struct min_max_context
 {
 	transaction* tx;
-	int is_min;
+	unsigned int is_min:1;
 };
 
 static int process_input(const aggregate_function* af_p, void** state_p, const datum inputs[])

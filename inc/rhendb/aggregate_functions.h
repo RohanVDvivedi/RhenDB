@@ -72,6 +72,10 @@ aggregate_function* get_count_aggregate_function(const data_type_info* input_typ
 
 aggregate_function* get_min_max_aggregate_function(transaction* tx, const data_type_info* input_type_info, int is_min);
 
+// remember rank starts with 0
+// ranks in only only if the input is sorted, more beneficial as window function, else each different input is at new rank starting 0
+aggregate_function* get_rank_aggregate_function(transaction* tx, const data_type_info* input_type_info, int is_dense);
+
 aggregate_function* get_sum_aggregate_function(transaction* tx, const data_type_info* input_type_info);
 
 #include<cutlery/dstring.h>
