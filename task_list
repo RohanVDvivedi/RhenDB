@@ -1,7 +1,5 @@
 PICKED TASKS
 
- * review mvcc hints update integration
-
  * make aggregation operators tolerant enough to become the window functions
 
 -----------------------------------------------------------------
