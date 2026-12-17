@@ -85,11 +85,10 @@ static void* next_tuple(operator* o, int* error_code)
 		{
 			// reset the state
 			{
-				this_state->curr_partition_index = 0;
-
 				if(!is_persistent_page_NULL(&(this_state->curr_page), engine->pam_p))
 				{
 					int abort_error = 0;
+					uint64_t update_hints_page_id = this_state->curr_page.page_id;
 					release_lock_on_persistent_page(engine->pam_p, NULL, &(this_state->curr_page), NONE_OPTION, &abort_error);
 					if(abort_error)
 					{
@@ -97,7 +96,16 @@ static void* next_tuple(operator* o, int* error_code)
 						(*error_code) = SCAN_READ_MINI_TX_ABORTED;
 						return NULL;
 					}
+
+					// once the page lock is released, we can update hint bits on tuple_indices we collected so far
+					if(!is_empty_tuple_indices_list(&(this_state->update_hints_tuple_indices)))
+					{
+						update_mvcc_hints_on_page(update_hints_page_id, &(this_state->update_hints_tuple_indices), &(ftabl->table_partition_tuple_defs[this_state->curr_partition_index]), tx->rdb);
+						remove_all_from_tuple_indices_list(&(this_state->update_hints_tuple_indices));
+					}
 				}
+
+				this_state->curr_partition_index = 0;
 			}
 
 			// collect pending_lookups
