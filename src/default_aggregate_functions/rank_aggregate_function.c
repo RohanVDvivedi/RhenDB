@@ -128,13 +128,13 @@ static int process_input(const aggregate_function* af_p, void** state_p, const d
 	{
 		if(is_datum_NULL(&((*((rank_state**)state_p))->last_value)))
 		{
-			replace_rank_state(*((rank_state**)state_p), &(inputs[0]), af_p->output_type_info);
+			replace_rank_state(*((rank_state**)state_p), &(inputs[0]), af_p->input_type_infos[0]);
 			(*((rank_state**)state_p))->last_value_count = 1;
 			(*((rank_state**)state_p))->last_value_rank = 0;
 		}
 		else
 		{
-			int compare = compare_datum_rhendb(&((*((rank_state**)state_p))->last_value), af_p->output_type_info, &(inputs[0]), af_p->input_type_infos[0], ((rank_context*)(af_p->context_p))->tx);
+			int compare = compare_datum_rhendb(&((*((rank_state**)state_p))->last_value), af_p->input_type_infos[0], &(inputs[0]), af_p->input_type_infos[0], ((rank_context*)(af_p->context_p))->tx);
 
 			if(compare == 0) // if compare says they are equal keep the rank the same
 			{
@@ -142,7 +142,7 @@ static int process_input(const aggregate_function* af_p, void** state_p, const d
 			}
 			else
 			{
-				replace_rank_state(*((rank_state**)state_p), &(inputs[0]), af_p->output_type_info);
+				replace_rank_state(*((rank_state**)state_p), &(inputs[0]), af_p->input_type_infos[0]);
 
 				if(((rank_context*)(af_p->context_p))->is_dense)
 					(*((rank_state**)state_p))->last_value_rank++;
