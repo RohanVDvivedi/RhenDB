@@ -256,8 +256,6 @@ static void* next_tuple(operator* o, int* error_code)
 
 		// reset the state
 		{
-			this_state->curr_partition_index = 0;
-
 			if(!is_persistent_page_NULL(&(this_state->curr_page), engine->pam_p))
 			{
 				int abort_error = 0;
@@ -277,6 +275,8 @@ static void* next_tuple(operator* o, int* error_code)
 					remove_all_from_tuple_indices_list(&(this_state->update_hints_tuple_indices));
 				}
 			}
+
+			this_state->curr_partition_index = 0;
 		}
 	}
 
