@@ -60,7 +60,7 @@ struct aggregate_function
 	.
 	.
 	.
-->	af_p->produce_output(af_p, &output, state);            // the ability to make multiple produce_output() calls, allows us to get running aggregate results
+->	af_p->produce_output(af_p, &output, state);            // the ability to make multiple produce_output() calls, allows us to get running aggregate results, and do things like window functions
 
 	// give output to the expecting user
 
