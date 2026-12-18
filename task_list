@@ -54,6 +54,7 @@ FUTURE TASKS
 
  11.* dml_delete to check if the tuple being marked to be deleted is safe, policy may to skip/wait/abort on such a tuple, we can block only here
 
- 12.* hash_partitioner_operator, sort operator does file for now
+ 12.* hash_partitioner_operator, sort operator does fine for now
+    * window-only functions and window functions, presently we only have sorted running aggregation functions, that do a subset of work for window functions and oper operator clause
 
  13.* on all dml insertions/deletions/index-insertions paths, if a mini transaction doing the writing aborts, we need to back-off randomly and try again in 0.1 to 4 milliseconds
