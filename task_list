@@ -1,9 +1,5 @@
 PICKED TASKS
 
- * implement sorted_running_aggregation_operator
-
------------------------------------------------------------------
-
 * locking mechanisms
 
  * SCAN/DELETE -> only need the table to exist, lowest level lock
