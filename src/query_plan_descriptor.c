@@ -1150,7 +1150,7 @@ operator_desc* insert_sorted_running_aggregation_operator_descriptor(query_plan_
 		else
 			max_output_tuple_size += src_dti->is_variable_sized ? (8 + src_dti->max_size) : (1 + src_dti->size);
 
-		sprintf(output_dti->containees[0].field_name, "src_tuple", 0);
+		strncpy(output_dti->containees[0].field_name, "src_tuple", 64);
 		output_dti->containees[0].al.type_info = src_dti;
 	}
 
