@@ -167,6 +167,10 @@ query_plan* get_new_query_plan(const query_plan_desc* desc)
 				open_hash_aggregation_operator(o);
 				break;
 
+			case OP_SORTED_RUNNING_AGGREGATION :
+				open_sorted_running_aggregation_operator(o);
+				break;
+
 			case OP_BLOCK_NESTED_LOOP_JOIN :
 				open_block_nested_loop_join_operator(o);
 				break;

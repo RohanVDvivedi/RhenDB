@@ -46,6 +46,10 @@ void open_hash_aggregation_operator(operator* o);
 
 //-------------------------------------
 
+void open_sorted_running_aggregation_operator(operator* o);
+
+//-------------------------------------
+
 void open_block_nested_loop_join_operator(operator* o);
 
 //-------------------------------------

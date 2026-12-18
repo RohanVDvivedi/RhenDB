@@ -187,6 +187,17 @@ struct hash_aggregation_operator_params
 	uint32_t min_part_size;
 };
 
+typedef struct sorted_running_aggregation_operator_params sorted_running_aggregation_operator_params;
+struct sorted_running_aggregation_operator_params
+{
+	uint64_t input_operator_index;
+	uint32_t key_element_count;
+	positional_accessor* key_element_ids;
+	uint32_t aggregate_functions_count;
+	aggregate_function** aggregate_functions;
+	positional_accessor** aggregate_input_element_ids;
+};
+
 typedef struct block_nested_loop_join_operator_params block_nested_loop_join_operator_params;
 struct block_nested_loop_join_operator_params
 {
@@ -376,6 +387,8 @@ enum operator_descriptor_type
 	OP_SORTED_AGGREGATION,
 	OP_HASH_AGGREGATION,
 
+	OP_SORTED_RUNNING_AGGREGATION,
+
 	OP_BLOCK_NESTED_LOOP_JOIN,
 
 	OP_SORT_MERGE_JOIN,
@@ -429,6 +442,8 @@ struct operator_desc
 
 		sorted_aggregation_operator_params            sorted_aggregation;
 		hash_aggregation_operator_params              hash_aggregation;
+
+		sorted_running_aggregation_operator_params    sorted_running_aggregation;
 
 		block_nested_loop_join_operator_params        block_nested_loop_join;
 
@@ -505,6 +520,9 @@ operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, tuples_down
 
 operator_desc* insert_sorted_aggregation_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, uint32_t aggregate_functions_count, aggregate_function* const * aggregate_functions, const positional_accessor** aggregate_input_element_ids);
 operator_desc* insert_hash_aggregation_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, uint32_t aggregate_functions_count, aggregate_function* const * aggregate_functions, const positional_accessor** aggregate_input_element_ids, uint32_t min_part_size);
+
+// key_element_count here can be 0, it just means everything has to be processed as a single group
+operator_desc* insert_sorted_running_aggregation_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, uint32_t aggregate_functions_count, aggregate_function* const * aggregate_functions, const positional_accessor** aggregate_input_element_ids);
 
 operator_desc* insert_block_nested_loop_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, operator_desc* right_input_operator_desc, sql_expression* join_expr, join_preserve_type ptype, uint32_t min_block_size);
 

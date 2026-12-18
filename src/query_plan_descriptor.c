@@ -1110,6 +1110,85 @@ operator_desc* insert_hash_aggregation_operator_descriptor(query_plan_desc* qpd,
 	return d;
 }
 
+operator_desc* insert_sorted_running_aggregation_operator_descriptor(query_plan_desc* qpd,  operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, uint32_t aggregate_functions_count, aggregate_function* const * aggregate_functions, const positional_accessor** aggregate_input_element_ids)
+{
+	if(input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, input_operator_desc))
+	{
+		printf("input_operator_desc invalid for sorted_running_aggregation_operator_descriptor\n");
+		return NULL;
+	}
+
+	if(input_operator_desc->consumers_count > 0)
+	{
+		printf("an input_operator_desc already has a consumer for sorted_running_aggregation_operator_descriptor\n");
+		return NULL;
+	}
+
+	const tuple_def* input_tuple_def = input_operator_desc->output_tuple_def;
+	if(input_tuple_def == NULL)
+	{
+		printf("input operator descriptor has no output_tuple_def for sorted_running_aggregation_operator_descriptor\n");
+		return NULL;
+	}
+
+	if(!are_all_positions_accessible_for_tuple_def(input_tuple_def, key_element_ids, key_element_count))
+	{
+		printf("key positions not accessible for sorted_running_aggregation_operator_descriptor\n");
+		return NULL;
+	}
+
+	operator_resource_counter result = {.buffer_counter = max(2 * has_extended_type_info3(input_tuple_def, key_element_count, key_element_ids, PERSISTENT_EXT_SUB_TYPE), get_max_buffers_count_for_all_aggregate_functions(aggregate_functions_count, (aggregate_function const * const *) aggregate_functions)), .job_counter = 1};
+
+	data_type_info* output_dti = malloc(sizeof_tuple_data_type_info(1 + aggregate_functions_count));
+	uint64_t max_output_tuple_size = 8;
+
+	{
+		data_type_info* src_dti = (data_type_info*) (input_tuple_def->type_info);
+
+		if(src_dti->type == BIT_FIELD)
+			max_output_tuple_size += 9;
+		else
+			max_output_tuple_size += src_dti->is_variable_sized ? (8 + src_dti->max_size) : (1 + src_dti->size);
+
+		sprintf(output_dti->containees[0].field_name, "src_tuple", 0);
+		output_dti->containees[0].al.type_info = src_dti;
+	}
+
+	for(uint32_t i = 0, j = 1; i < aggregate_functions_count; i++, j++)
+	{
+		if(aggregate_functions[i]->output_type_info->type == BIT_FIELD)
+			max_output_tuple_size += 9;
+		else
+			max_output_tuple_size += aggregate_functions[i]->output_type_info->is_variable_sized ? (8 + aggregate_functions[i]->output_type_info->max_size) : (1 + aggregate_functions[i]->output_type_info->size);
+
+		sprintf(output_dti->containees[j].field_name, "run_agg_%u", i);
+		output_dti->containees[j].al.type_info = (data_type_info*) aggregate_functions[i]->output_type_info;
+	}
+
+	if(max_output_tuple_size > MAX_INTERMEDIATE_TUPLE_SIZE)
+	{
+		printf("too big output tuple for sorted_running_aggregation_operator_descriptor\n");
+		free(output_dti);
+		return NULL;
+	}
+
+	initialize_tuple_data_type_info(output_dti, "keyed_running_aggregates", 0, max_output_tuple_size, key_element_count + aggregate_functions_count);
+
+	tuple_def* output_tuple_def = malloc(sizeof(tuple_def));
+	initialize_tuple_def(output_tuple_def, output_dti);
+
+	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_SORTED_RUNNING_AGGREGATION);
+	d->params.sorted_running_aggregation = (sorted_running_aggregation_operator_params){input_operator_desc->index, key_element_count, deep_clone_positional_accessors(key_element_ids, key_element_count), aggregate_functions_count, shallow_clone_aggregate_functions(aggregate_functions, aggregate_functions_count), deep_clone_aggregate_input_element_ids(aggregate_input_element_ids, aggregate_functions_count, aggregate_functions)};
+	d->output_tuple_def = output_tuple_def;
+	d->resource_counter = result;
+
+	input_operator_desc->consumers_count++;
+
+	qpd->output_tuple_def = d->output_tuple_def;
+
+	return d;
+}
+
 // ---------------------------------------------------------------------------------------------------
 // multiple inputs
 // ---------------------------------------------------------------------------------------------------
@@ -2499,6 +2578,12 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				free(output_tuple_def);
 				break;
 			}
+			case OP_SORTED_RUNNING_AGGREGATION :
+			{
+				free((data_type_info*) output_tuple_def->type_info);
+				free(output_tuple_def);
+				break;
+			}
 			case OP_BLOCK_NESTED_LOOP_JOIN :
 			case OP_SORT_MERGE_JOIN :
 			case OP_HASH_JOIN :
@@ -2555,6 +2640,10 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			case OP_HASH_AGGREGATION :
 				free_positional_accessors(d->params.hash_aggregation.key_element_ids, d->params.hash_aggregation.key_element_count);
 				free_aggregate_input_element_ids(d->params.hash_aggregation.aggregate_input_element_ids, d->params.hash_aggregation.aggregate_functions_count, d->params.hash_aggregation.aggregate_functions);
+				break;
+			case OP_SORTED_RUNNING_AGGREGATION :
+				free_positional_accessors(d->params.sorted_running_aggregation.key_element_ids, d->params.sorted_running_aggregation.key_element_count);
+				free_aggregate_input_element_ids(d->params.sorted_running_aggregation.aggregate_input_element_ids, d->params.sorted_running_aggregation.aggregate_functions_count, d->params.sorted_running_aggregation.aggregate_functions);
 				break;
 			case OP_CARDINALITY_MULTIPLIER :
 				free_positional_accessors(d->params.cardinality_multiplier.card_mul_pos, 1);
@@ -2639,6 +2728,9 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			case OP_HASH_AGGREGATION :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.hash_aggregation.input_operator_index))->consumers_count--;
 				break;
+			case OP_SORTED_RUNNING_AGGREGATION :
+				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.sorted_running_aggregation.input_operator_index))->consumers_count--;
+				break;
 			case OP_POINTER_LOOKUP :
 				((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.pointer_lookup.input_operator_index))->consumers_count--;
 				break;
@@ -2719,6 +2811,16 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 					af->destroy_aggregate_function(af);
 			}
 			free((d->params.hash_aggregation.aggregate_functions));
+		}
+		else if(d->type == OP_SORTED_RUNNING_AGGREGATION)
+		{
+			for(uint32_t a = 0; a < d->params.sorted_running_aggregation.aggregate_functions_count; a++)
+			{
+				aggregate_function* af = d->params.sorted_running_aggregation.aggregate_functions[a];
+				if(af != NULL && af->destroy_aggregate_function != NULL)
+					af->destroy_aggregate_function(af);
+			}
+			free((d->params.sorted_running_aggregation.aggregate_functions));
 		}
 
 		// free the cloned input index arrays
