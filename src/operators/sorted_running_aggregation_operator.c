@@ -56,6 +56,8 @@ static void* next_tuple(operator* o, int* error_code)
 	void* tuple = this_state->input_operator->next_tuple(this_state->input_operator, error_code);
 	if(tuple == NULL) // no more tuples nothing to produce, error_code propogated as is
 	{
+		for(uint32_t i = 0; i < o->desc->params.sorted_running_aggregation.aggregate_functions_count; i++)
+			o->desc->params.sorted_running_aggregation.aggregate_functions[i]->destroy_state(o->desc->params.sorted_running_aggregation.aggregate_functions[i], &(this_state->states[i]));
 		o->destroy_state(o);
 		return NULL;
 	}
