@@ -206,7 +206,11 @@ static void destroy_state(operator* o)
 			free(this_state->subsequent_tuple_key_datums);
 
 		if(this_state->states != NULL)
+		{
+			for(uint32_t i = 0; i < o->desc->params.sorted_aggregation.aggregate_functions_count; i++)
+				o->desc->params.sorted_aggregation.aggregate_functions[i]->destroy_state(o->desc->params.sorted_aggregation.aggregate_functions[i], &(this_state->states[i]));
 			free(this_state->states);
+		}
 
 		if(this_state->input_datums != NULL)
 			free(this_state->input_datums);
