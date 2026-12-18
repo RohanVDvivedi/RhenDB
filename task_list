@@ -1,7 +1,6 @@
 PICKED TASKS
 
- * implement sorted_window_operator, works same as simple aggregation operator but outputs per window, it will have partition_element_ids list for that, that can be empty, which makes every tuple its own partition
-   * outputs as many rows as inputs
+ * implement sorted_running_aggregation_operator
 
 -----------------------------------------------------------------
 
