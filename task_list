@@ -15,6 +15,10 @@ PICKED TASKS
 
 -----------------------------------------------------------------
 
+ * for offset_limit operator and sort operator, the counters have to be devised to be extracted from an expression that must be evaluated at the beginning of the operator
+
+-----------------------------------------------------------------
+
 FUTURE TASKS
 
  1.* define statistics tables (*future and (low priority)) - persistent
