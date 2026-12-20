@@ -444,21 +444,10 @@ operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, ope
 		return NULL;
 	}
 
-	if(is_inf_tuples_down_counter(&offset_counter))
-	{
-		printf("offset can not be infinity for offset_limit_operator_descriptor\n");
-		return NULL;
-	}
-	if(is_zero_tuples_down_counter(&limit_counter))
-	{
-		printf("limit can not be 0 for offset_limit_operator_descriptor\n");
-		return NULL;
-	}
-
 	sql_expr_eval_context ec;
 	int has_expr_eval_context = 0;
 	int has_reference_to_extended_type = 0;
-	if(result_counter_expr != NULL)
+	if(offset_counter_expr != NULL || limit_counter_expr != NULL)
 	{
 		ec = get_sql_expr_eval_context_for_rhendb(NULL, 0, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
@@ -477,7 +466,7 @@ operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, ope
 			return NULL;
 		}
 
-		int error_code = 0;
+		error_code = 0;
 		data_type_info* limit_counter_dti = infer_projected_type_sql_expr_for_rhendb(limit_counter_expr, &ec, &error_code);
 		if(limit_counter_dti == NULL || error_code)
 		{
@@ -676,12 +665,6 @@ operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, sql_express
 	if(input_operator_desc->consumers_count > 0)
 	{
 		printf("an input_operator_desc already has a consumer for sort_operator_descriptor\n");
-		return NULL;
-	}
-
-	if(is_zero_tuples_down_counter(&result_counter))
-	{
-		printf("result_counter can not be 0 for sort_operator_descriptor\n");
 		return NULL;
 	}
 

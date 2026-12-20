@@ -1,4 +1,5 @@
 #include<rhendb/query_plan.h>
+#include<rhendb/operator_error_codes.h>
 
 #include<rhendb/function_compare.h>
 
@@ -26,7 +27,8 @@ struct op_state
 	pheap output_runs;
 	uint64_t output_runs_count;
 	datum* output_runs_keys;
-	tuples_down_counter output_runs_result_counter;
+	unsigned int result_counter_inited:1;
+	tuples_down_counter result_counter;
 
 	// derieved information
 	const data_type_info** key_dtis;
@@ -37,7 +39,7 @@ static uint32_t sort_unsorted_run_and_produce_sorted_run(operator* o)
 {
 	op_state* this_state = o->state;
 
-	tuples_down_counter result_counter = o->desc->params.sort.result_counter;
+	tuples_down_counter result_counter = this_state->result_counter;
 
 	// unsorted_run is always kept in open state, so we do this as a convention
 	open_file_for_interim_tuple_store(this_state->unsorted_run);
@@ -88,7 +90,7 @@ static uint64_t merge_runs_into_run_job(operator* o, linkedlist* input_runs)
 {
 	op_state* this_state = o->state;
 
-	tuples_down_counter result_counter = o->desc->params.sort.result_counter;
+	tuples_down_counter result_counter = this_state->result_counter;
 
 	// malloc keys a datum[], to be used by all the runs existing in pheap until they are all merged and destroyed
 	datum* keys = malloc(o->desc->params.sort.N_way_sort * o->desc->params.sort.key_element_count * sizeof(datum));
@@ -218,13 +220,13 @@ static void* get_one_from_output_runs(operator* o)
 	if(is_empty_pheap(&(this_state->output_runs)))
 		return NULL;
 
-	if(!can_decrement_tuples_down_counter(&(this_state->output_runs_result_counter)))
+	if(!can_decrement_tuples_down_counter(&(this_state->result_counter)))
 		return NULL;
 
 	interim_tuple_store* its_p = (interim_tuple_store*) get_top_of_pheap(&(this_state->output_runs));
 
 	// copy the top tuple of its_p into output_tuple
-	decrement_tuples_down_counter(&(this_state->output_runs_result_counter));
+	decrement_tuples_down_counter(&(this_state->result_counter));
 	void* output_tuple = malloc(get_tuple_size(o->desc->output_tuple_def, its_p->embed_regions[0].tuple));
 	memmove(output_tuple, its_p->embed_regions[0].tuple, get_tuple_size(o->desc->output_tuple_def, its_p->embed_regions[0].tuple));
 
@@ -258,6 +260,52 @@ static void* next_tuple(operator* o, int* error_code)
 		return NULL;
 
 	op_state* this_state = o->state;
+
+	if(!this_state->result_counter_inited)
+	{
+		if(o->desc->params.sort.result_counter_expr != NULL)
+		{
+			int expr_error_code = 0;
+
+			data_type_info* counter_dti = infer_projected_type_sql_expr_for_rhendb(o->desc->params.sort.result_counter_expr, o->desc->expr_eval_context, &expr_error_code);
+			if(expr_error_code)
+			{
+				(*error_code) = COUNTER_INVALID_ERROR_IN_OPERATOR;
+				o->destroy_state(o);
+				return NULL;
+			}
+
+			projected_value counter_val = project_using_evaluate_sql_expr_for_rhendb(o->desc->params.sort.result_counter_expr, o->desc->expr_eval_context, counter_dti, &expr_error_code);
+			if(expr_error_code)
+			{
+				(*error_code) = COUNTER_INVALID_ERROR_IN_OPERATOR;
+				o->destroy_state(o);
+				return NULL;
+			}
+
+			if(compare_datum_rhendb(&(counter_val.value), counter_dti, &((const datum){.uint_value = 0}), UINT_NON_NULLABLE[8], o->self_query_plan->desc->curr_tx) <= 0) // NULL or lesser than equal to 0, then start from beginning
+			{
+				// so we produce nothing
+				o->destroy_state(o);
+				return NULL;
+			}
+			else if(compare_datum_rhendb(&(counter_val.value), counter_dti, &((const datum){.uint_value = UINT64_MAX}), UINT_NON_NULLABLE[8], o->self_query_plan->desc->curr_tx) >= 0) // too big of a number, taken as infinity
+				this_state->result_counter = TUPLES_DOWN_COUNTER_INF;
+			else
+			{
+				if(counter_dti->type == BIT_FIELD || counter_dti->type == UINT)
+					this_state->result_counter = TUPLES_DOWN_COUNTER_FIN(counter_val.value.uint_value);
+				else if(counter_dti->type == INT)
+					this_state->result_counter = TUPLES_DOWN_COUNTER_FIN(counter_val.value.int_value);
+				else if(counter_dti->type == LARGE_UINT)
+					this_state->result_counter = TUPLES_DOWN_COUNTER_FIN(counter_val.value.large_uint_value.limbs[0]);
+				else if(counter_dti->type == LARGE_INT)
+					this_state->result_counter = TUPLES_DOWN_COUNTER_FIN(counter_val.value.large_int_value.raw_uint_value.limbs[0]);
+			}
+		}
+
+		this_state->result_counter_inited = 1;
+	}
 
 	if(this_state->input_operator != NULL)
 	{
@@ -443,7 +491,8 @@ void open_sort_operator(operator* o)
 	initialize_pheap(&(this_state->output_runs), MIN_HEAP, LEFTIST, &contexted_comparator(o, compare_interim_tuple_stores_for_pheap_runs), offsetof(interim_tuple_store, embed_node_php));
 	this_state->output_runs_count = 0;
 	this_state->output_runs_keys = NULL;
-	this_state->output_runs_result_counter = o->desc->params.sort.result_counter;
+	this_state->result_counter_inited = 0;
+	this_state->result_counter = TUPLES_DOWN_COUNTER_INF;
 
 	this_state->key_dtis = malloc(sizeof(data_type_info*) * o->desc->params.sort.key_element_count);
 	for(uint32_t j = 0; j < o->desc->params.sort.key_element_count; j++)

@@ -230,7 +230,7 @@ uint64_t dml_btree_index_insert(
 				sort_dirs[k] = findx->bpttd.key_compare_direction[k - 1];
 		}
 
-		cur = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, cur, pcount, sort_keys, sort_dirs, BTREE_INSERT_SORT_N_WAY, BTREE_INSERT_SORT_MIN_RUN);
+		cur = insert_sort_operator_descriptor(qpd, NULL, cur, pcount, sort_keys, sort_dirs, BTREE_INSERT_SORT_N_WAY, BTREE_INSERT_SORT_MIN_RUN);
 		if(cur == NULL)
 		{
 			(*dml_error) = DML_BTREE_INDEX_INSERT_CAPTURING_INDEX_KEY_FAILED;
