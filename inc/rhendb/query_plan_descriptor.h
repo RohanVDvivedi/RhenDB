@@ -2,7 +2,6 @@
 #define QUERY_PLAN_DESCRIPTOR_H
 
 #include<rhendb/aggregate_functions.h>
-#include<rhendb/tuples_down_counter.h>
 #include<rhendb/join_type.h>
 #include<rhendb/set_ops_type.h>
 #include<rhendb/projection_type.h>
