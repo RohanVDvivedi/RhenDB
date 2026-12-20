@@ -134,7 +134,7 @@ int main(int argc, char** argv)
 
 		operator_desc* join = insert_hash_semi_join_operator_descriptor(qpd, left, LEFT_KEY_POS, right, RIGHT_KEY_POS, RECORD_S_KEY_ELEMENT_COUNT, LEFT_SEMI_JOIN, MIN_PART_SIZE, NULL);
 
-		operator_desc* sort = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, join, RECORD_S_KEY_ELEMENT_COUNT, LEFT_KEY_POS, FINAL_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sort = insert_sort_operator_descriptor(qpd, NULL, join, RECORD_S_KEY_ELEMENT_COUNT, LEFT_KEY_POS, FINAL_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 	}
 
 	query_plan* qp = get_new_query_plan(qpd);

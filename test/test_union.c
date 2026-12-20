@@ -80,7 +80,7 @@ int main(int argc, char** argv)
 
 		operator_desc* union_op = insert_union_operator_descriptor(qpd1, sorted_inputs1, INPUT_OPERATORS_COUNT);
 
-		operator_desc* sort_union_op = insert_sort_operator_descriptor(qpd1, TUPLES_DOWN_COUNTER_INF, union_op, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sort_union_op = insert_sort_operator_descriptor(qpd1, NULL, union_op, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 	}
 
 	query_plan_desc* qpd2 = get_new_query_plan_descriptor(&tx, NULL);

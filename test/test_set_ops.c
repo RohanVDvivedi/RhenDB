@@ -123,7 +123,7 @@ int main(int argc, char** argv)
 
 		operator_desc* result =insert_scalar_projection_operator_descriptor(qpd, card_mul_pos, &STATIC_POSITION(0));
 
-		operator_desc* sorted_result = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, result, 1, (positional_accessor[1]){SELF}, (compare_direction[1]){ASC}, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sorted_result = insert_sort_operator_descriptor(qpd, NULL, result, 1, (positional_accessor[1]){SELF}, (compare_direction[1]){ASC}, N_WAY_SORT, SMALLEST_RUN_SIZE);
 	}
 
 	query_plan* qp = get_new_query_plan(qpd);

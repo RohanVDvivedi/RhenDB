@@ -263,7 +263,7 @@ int main()
 
 			operator_desc* agg = insert_hash_aggregation_operator_descriptor(qpd, union_op, 1, key_pos, sizeof(AGGREGATES) / sizeof(aggregate_function*), AGGREGATES, AGGREGATE_INPUTS, MIN_PART_SIZE);
 
-			operator_desc* sort = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, agg, 1, key_pos, CMP_DIR, 10, MIN_RUN_SIZE);
+			operator_desc* sort = insert_sort_operator_descriptor(qpd, NULL, agg, 1, key_pos, CMP_DIR, 10, MIN_RUN_SIZE);
 		}
 
 		query_plan* qp = get_new_query_plan(qpd);

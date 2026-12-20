@@ -104,7 +104,7 @@ int main(int argc, char** argv)
 	{
 		operator_desc* strm_in = insert_stream_input_operator_descriptor(qpd, &rs, &record_def);
 
-		operator_desc* sort = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, strm_in, 2, (positional_accessor[]){STATIC_POSITION(2), STATIC_POSITION(0)}, (compare_direction[]){ASC, ASC}, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sort = insert_sort_operator_descriptor(qpd, NULL, strm_in, 2, (positional_accessor[]){STATIC_POSITION(2), STATIC_POSITION(0)}, (compare_direction[]){ASC, ASC}, N_WAY_SORT, SMALLEST_RUN_SIZE);
 
 		operator_desc* agg = insert_sorted_running_aggregation_operator_descriptor(qpd, sort, 1, (positional_accessor[]){STATIC_POSITION(2)}, sizeof(AGGREGATES) / sizeof(aggregate_function*), AGGREGATES, AGGREGATE_INPUTS);
 	}
