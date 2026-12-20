@@ -132,11 +132,11 @@ int main(int argc, char** argv)
 	{
 		operator_desc* left = insert_generator_operator_descriptor(qpd, left_generator, NULL, &record_def);
 
-		operator_desc* left_sorted = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, left, RECORD_S_KEY_ELEMENT_COUNT, LEFT_KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* left_sorted = insert_sort_operator_descriptor(qpd, NULL, left, RECORD_S_KEY_ELEMENT_COUNT, LEFT_KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 
 		operator_desc* right = insert_generator_operator_descriptor(qpd, right_generator, NULL, &record_def2);
 
-		operator_desc* right_sorted = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, right, RECORD_S_KEY_ELEMENT_COUNT, RIGHT_KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* right_sorted = insert_sort_operator_descriptor(qpd, NULL, right, RECORD_S_KEY_ELEMENT_COUNT, RIGHT_KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 
 		operator_desc* join = insert_sort_merge_semi_join_operator_descriptor(qpd, left_sorted, LEFT_KEY_POS, right_sorted, RIGHT_KEY_POS, CMP_DIR, RECORD_S_KEY_ELEMENT_COUNT, LEFT_SEMI_JOIN, MIN_BLOCK_SIZE, NULL);
 	}
