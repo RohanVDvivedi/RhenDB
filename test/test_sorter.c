@@ -109,9 +109,10 @@ int main(int argc, char** argv)
 	{
 		operator_desc* strm_in = insert_stream_input_operator_descriptor(qpd, &rs, &record_def);
 
-		operator_desc* sorted = insert_sort_operator_descriptor(qpd, ((sorter_limit_expr_sql == NULL) || (sorter_limit_expr_sql->expr == NULL)) ? NULL : sorter_limit_expr_sql->expr, strm_in, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sorted = insert_sort_operator_descriptor(qpd, (sorter_limit_expr_sql == NULL) ? NULL : sorter_limit_expr_sql->expr, strm_in, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 
-		operator_desc* off_lim = insert_offset_limit_operator_descriptor(qpd, sorted, ((offset_expr_sql == NULL) || (offset_expr_sql->expr == NULL)) ? NULL : offset_expr_sql->expr, ((limit_expr_sql == NULL) || (limit_expr_sql->expr == NULL)) ? NULL : limit_expr_sql->expr);
+		if(offset_expr_sql != NULL || limit_expr_sql != NULL)
+			insert_offset_limit_operator_descriptor(qpd, sorted, (offset_expr_sql == NULL) ? NULL : offset_expr_sql->expr, (limit_expr_sql == NULL) ? NULL : limit_expr_sql->expr);
 	}
 
 	query_plan* qp = get_new_query_plan(qpd);
