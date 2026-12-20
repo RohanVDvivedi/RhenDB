@@ -7,6 +7,7 @@
 #include<test_dataset_tuple_def.h>
 
 #include<cutlery/stream_for_file_descriptor.h>
+#include<cutlery/stream_for_dstring.h>
 
 #include<string.h>
 #include<stdio.h>
@@ -19,11 +20,6 @@
 
 #define PRINT_DATA
 
-// OFFSET_CLAUSE can not be infinity (UINT64_MAX), undef it if you want behaviour of it being 0
-#define OFFSET_CLAUSE  UINT64_C(55)
-// LIMIT_CLAUSE can not be 0, undef it if you want behaviour of it being infinity (UINT64_MAX)
-#define LIMIT_CLAUSE   UINT64_C(155)
-
 #define SMALLEST_RUN_SIZE              (1 * 1024 * 1024)
 #define N_WAY_SORT                     16
 
@@ -34,6 +30,60 @@ compare_direction CMP_DIR[2] = {ASC, ASC};
 
 int main(int argc, char** argv)
 {
+	sql* sorter_limit_expr_sql = NULL;
+	sql* offset_expr_sql = NULL;
+	sql* limit_expr_sql = NULL;
+
+	if(argc != 4)
+	{
+		printf("use as : ./test_sorter.c \"sorter_limit_expr\" \"offset_expr\" \"limit_expr\" < r1M.vu\n");
+		exit(-1);
+	}
+	else
+	{
+		if(0 != strcmp(argv[1], ""))
+		{
+			dstring str_expr = get_dstring_pointing_to_cstring(argv[1]);
+			stream strm;
+			initialize_dstring_stream(&strm, &str_expr);
+			int error = 0;
+			sorter_limit_expr_sql = parse_sql(&strm, &error);
+			if(error || sorter_limit_expr_sql->type != EXPR)
+			{
+				printf("ERROR PARSING SQL %s\n", (((!error) && sorter_limit_expr_sql->type == EXPR) ? "EXPR" : "not EXPR"));
+				exit(-1);
+			}
+		}
+
+		if(0 != strcmp(argv[2], ""))
+		{
+			dstring str_expr = get_dstring_pointing_to_cstring(argv[2]);
+			stream strm;
+			initialize_dstring_stream(&strm, &str_expr);
+			int error = 0;
+			offset_expr_sql = parse_sql(&strm, &error);
+			if(error || offset_expr_sql->type != EXPR)
+			{
+				printf("ERROR PARSING SQL %s\n", (((!error) && offset_expr_sql->type == EXPR) ? "EXPR" : "not EXPR"));
+				exit(-1);
+			}
+		}
+
+		if(0 != strcmp(argv[3], ""))
+		{
+			dstring str_expr = get_dstring_pointing_to_cstring(argv[3]);
+			stream strm;
+			initialize_dstring_stream(&strm, &str_expr);
+			int error = 0;
+			limit_expr_sql = parse_sql(&strm, &error);
+			if(error || limit_expr_sql->type != EXPR)
+			{
+				printf("ERROR PARSING SQL %s\n", (((!error) && limit_expr_sql->type == EXPR) ? "EXPR" : "not EXPR"));
+				exit(-1);
+			}
+		}
+	}
+
 	stream rs, ws;
 	initialize_stream_for_fd(&rs, 0);
 	initialize_stream_for_fd(&ws, 1);
@@ -59,30 +109,9 @@ int main(int argc, char** argv)
 	{
 		operator_desc* strm_in = insert_stream_input_operator_descriptor(qpd, &rs, &record_def);
 
-		tuples_down_counter sorter_result_counter = TUPLES_DOWN_COUNTER_INF;
-		#if defined(LIMIT_CLAUSE) && !defined(OFFSET_CLAUSE)
-			sorter_result_counter = TUPLES_DOWN_COUNTER_FIN(LIMIT_CLAUSE);
-		#elif defined(LIMIT_CLAUSE) && defined(OFFSET_CLAUSE)
-			sorter_result_counter = TUPLES_DOWN_COUNTER_FIN(OFFSET_CLAUSE + LIMIT_CLAUSE);
-		#endif
+		operator_desc* sorted = insert_sort_operator_descriptor(qpd, ((sorter_limit_expr_sql == NULL) || (sorter_limit_expr_sql->expr == NULL)) ? NULL : sorter_limit_expr_sql->expr, strm_in, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 
-		operator_desc* sorted = insert_sort_operator_descriptor(qpd, sorter_result_counter, strm_in, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
-
-		#if defined(OFFSET_CLAUSE) || defined(LIMIT_CLAUSE)
-			tuples_down_counter offset;
-			#ifdef OFFSET_CLAUSE
-				offset = TUPLES_DOWN_COUNTER_FIN(OFFSET_CLAUSE);
-			#else
-				offset = TUPLES_DOWN_COUNTER_ZERO;
-			#endif
-			tuples_down_counter limit;
-			#ifdef LIMIT_CLAUSE
-				limit = TUPLES_DOWN_COUNTER_FIN(LIMIT_CLAUSE);
-			#else
-				limit = TUPLES_DOWN_COUNTER_INF;
-			#endif
-			operator_desc* off_lim = insert_offset_limit_operator_descriptor(qpd, sorted, offset, limit);
-		#endif
+		operator_desc* off_lim = insert_offset_limit_operator_descriptor(qpd, sorted, ((offset_expr_sql == NULL) || (offset_expr_sql->expr == NULL)) ? NULL : offset_expr_sql->expr, ((limit_expr_sql == NULL) || (limit_expr_sql->expr == NULL)) ? NULL : limit_expr_sql->expr);
 	}
 
 	query_plan* qp = get_new_query_plan(qpd);
@@ -102,6 +131,13 @@ int main(int argc, char** argv)
 	destroy_query_plan(qp);
 
 	destroy_query_plan_descriptor(qpd);
+
+	if(sorter_limit_expr_sql != NULL)
+		delete_sql(sorter_limit_expr_sql);
+	if(offset_expr_sql != NULL)
+		delete_sql(offset_expr_sql);
+	if(limit_expr_sql != NULL)
+		delete_sql(limit_expr_sql);
 
 	deinitialize_transaction(&tx);
 
