@@ -143,7 +143,7 @@ int main(int argc, char** argv)
 
 		// REMEMBER OUTPUT OF SORT-MERGE JOIN MAY NOT BE SORTED UNLESS IT IS INNER JOIN
 
-		operator_desc* sort_final = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, join, 2, FINAL_KEY_POS, FINAL_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sort_final = insert_sort_operator_descriptor(qpd, NULL, join, 2, FINAL_KEY_POS, FINAL_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 	}
 
 	query_plan* qp = get_new_query_plan(qpd);
