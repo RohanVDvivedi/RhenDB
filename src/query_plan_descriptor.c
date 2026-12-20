@@ -444,6 +444,12 @@ operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, ope
 		return NULL;
 	}
 
+	if(offset_counter_expr == NULL && limit_counter_expr == NULL)
+	{
+		printf("atleast 1 of offset or limit must be present for offset_limit_operator_descriptor\n");
+		return NULL;
+	}
+
 	sql_expr_eval_context ec;
 	int has_expr_eval_context = 0;
 	int has_reference_to_extended_type = 0;
@@ -451,34 +457,40 @@ operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, ope
 	{
 		ec = get_sql_expr_eval_context_for_rhendb(NULL, 0, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
-		int error_code = 0;
-		data_type_info* offset_counter_dti = infer_projected_type_sql_expr_for_rhendb(offset_counter_expr, &ec, &error_code);
-		if(offset_counter_dti == NULL || error_code)
+		if(offset_counter_expr != NULL)
 		{
-			printf("type validation errored for sort_operator_descriptor->offset_counter : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
-			return NULL;
-		}
-		if(offset_counter_dti->type != BIT_FIELD && offset_counter_dti->type != UINT && offset_counter_dti->type != INT && offset_counter_dti->type != LARGE_UINT && offset_counter_dti->type != LARGE_INT)
-		{
-			printf("type not correct for sort_operator_descriptor->offset_counter : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
-			return NULL;
+			int error_code = 0;
+			data_type_info* offset_counter_dti = infer_projected_type_sql_expr_for_rhendb(offset_counter_expr, &ec, &error_code);
+			if(offset_counter_dti == NULL || error_code)
+			{
+				printf("type validation errored for sort_operator_descriptor->offset_counter : %d\n", error_code);
+				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+				return NULL;
+			}
+			if(offset_counter_dti->type != BIT_FIELD && offset_counter_dti->type != UINT && offset_counter_dti->type != INT && offset_counter_dti->type != LARGE_UINT && offset_counter_dti->type != LARGE_INT)
+			{
+				printf("type not correct for sort_operator_descriptor->offset_counter : %d\n", error_code);
+				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+				return NULL;
+			}
 		}
 
-		error_code = 0;
-		data_type_info* limit_counter_dti = infer_projected_type_sql_expr_for_rhendb(limit_counter_expr, &ec, &error_code);
-		if(limit_counter_dti == NULL || error_code)
+		if(limit_counter_expr != NULL)
 		{
-			printf("type validation errored for sort_operator_descriptor->limit_counter : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
-			return NULL;
-		}
-		if(limit_counter_dti->type != BIT_FIELD && limit_counter_dti->type != UINT && limit_counter_dti->type != INT && limit_counter_dti->type != LARGE_UINT && limit_counter_dti->type != LARGE_INT)
-		{
-			printf("type not correct for sort_operator_descriptor->limit_counter : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
-			return NULL;
+			int error_code = 0;
+			data_type_info* limit_counter_dti = infer_projected_type_sql_expr_for_rhendb(limit_counter_expr, &ec, &error_code);
+			if(limit_counter_dti == NULL || error_code)
+			{
+				printf("type validation errored for sort_operator_descriptor->limit_counter : %d\n", error_code);
+				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+				return NULL;
+			}
+			if(limit_counter_dti->type != BIT_FIELD && limit_counter_dti->type != UINT && limit_counter_dti->type != INT && limit_counter_dti->type != LARGE_UINT && limit_counter_dti->type != LARGE_INT)
+			{
+				printf("type not correct for sort_operator_descriptor->limit_counter : %d\n", error_code);
+				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+				return NULL;
+			}
 		}
 
 		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
