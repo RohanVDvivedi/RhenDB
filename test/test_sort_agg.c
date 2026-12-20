@@ -103,11 +103,11 @@ int main(int argc, char** argv)
 	{
 		operator_desc* strm_in = insert_stream_input_operator_descriptor(qpd, &rs, &record_def);
 
-		operator_desc* sort = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, strm_in, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sort = insert_sort_operator_descriptor(qpd, NULL, strm_in, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 
 		operator_desc* agg = insert_sorted_aggregation_operator_descriptor(qpd, sort, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, sizeof(AGGREGATES) / sizeof(aggregate_function*), AGGREGATES, AGGREGATE_INPUTS);
 
-		operator_desc* sort_final = insert_sort_operator_descriptor(qpd, TUPLES_DOWN_COUNTER_INF, agg, 1, FINAL_SORT_KEY, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sort_final = insert_sort_operator_descriptor(qpd, NULL, agg, 1, FINAL_SORT_KEY, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 	}
 
 	query_plan* qp = get_new_query_plan(qpd);
