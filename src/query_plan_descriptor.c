@@ -423,7 +423,7 @@ operator_desc* insert_row_rename_operator_descriptor(query_plan_desc* qpd, opera
 	return d;
 }
 
-operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, tuples_down_counter offset_counter, tuples_down_counter limit_counter)
+operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, sql_expression* offset_counter_expr, sql_expression* limit_counter_expr)
 {
 	if(input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, input_operator_desc))
 	{
@@ -455,12 +455,59 @@ operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, ope
 		return NULL;
 	}
 
-	operator_resource_counter result = {.job_counter = 1};
+	sql_expr_eval_context ec;
+	int has_expr_eval_context = 0;
+	int has_reference_to_extended_type = 0;
+	if(result_counter_expr != NULL)
+	{
+		ec = get_sql_expr_eval_context_for_rhendb(NULL, 0, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+
+		int error_code = 0;
+		data_type_info* offset_counter_dti = infer_projected_type_sql_expr_for_rhendb(offset_counter_expr, &ec, &error_code);
+		if(offset_counter_dti == NULL || error_code)
+		{
+			printf("type validation errored for sort_operator_descriptor->offset_counter : %d\n", error_code);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			return NULL;
+		}
+		if(offset_counter_dti->type != BIT_FIELD && offset_counter_dti->type != UINT && offset_counter_dti->type != INT && offset_counter_dti->type != LARGE_UINT && offset_counter_dti->type != LARGE_INT)
+		{
+			printf("type not correct for sort_operator_descriptor->offset_counter : %d\n", error_code);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			return NULL;
+		}
+
+		int error_code = 0;
+		data_type_info* limit_counter_dti = infer_projected_type_sql_expr_for_rhendb(limit_counter_expr, &ec, &error_code);
+		if(limit_counter_dti == NULL || error_code)
+		{
+			printf("type validation errored for sort_operator_descriptor->limit_counter : %d\n", error_code);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			return NULL;
+		}
+		if(limit_counter_dti->type != BIT_FIELD && limit_counter_dti->type != UINT && limit_counter_dti->type != INT && limit_counter_dti->type != LARGE_UINT && limit_counter_dti->type != LARGE_INT)
+		{
+			printf("type not correct for sort_operator_descriptor->limit_counter : %d\n", error_code);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			return NULL;
+		}
+
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
+
+		has_expr_eval_context = 1;
+	}
+
+	operator_resource_counter result = {.job_counter = 1, .buffer_counter = 2 * has_reference_to_extended_type};
 
 	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_OFFSET_LIMIT);
-	d->params.offset_limit = (offset_limit_operator_params){input_operator_desc->index, offset_counter, limit_counter};
+	d->params.offset_limit = (offset_limit_operator_params){input_operator_desc->index, offset_counter_expr, limit_counter_expr};
 	d->output_tuple_def = input_tuple_def;
 	d->resource_counter = result;
+	if(has_expr_eval_context)
+	{
+		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
+		*(d->expr_eval_context) = ec;
+	}
 
 	input_operator_desc->consumers_count++;
 
@@ -618,7 +665,7 @@ operator_desc* insert_filter_NULLs_and_absentees_operator_descriptor(query_plan_
 	return d;
 }
 
-operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, tuples_down_counter result_counter, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, const compare_direction* key_compare_direction, uint32_t N_way_sort, uint64_t min_run_size)
+operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, sql_expression* result_counter_expr, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, const compare_direction* key_compare_direction, uint32_t N_way_sort, uint64_t min_run_size)
 {
 	if(input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, input_operator_desc))
 	{
@@ -669,12 +716,43 @@ operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, tuples_down
 		return NULL;
 	}
 
-	operator_resource_counter result = {.buffer_counter = 2 * has_extended_type_info3(record_def, key_element_count, key_element_ids, PERSISTENT_EXT_SUB_TYPE)};
+	sql_expr_eval_context ec;
+	int has_expr_eval_context = 0;
+	int has_reference_to_extended_type = 0;
+	if(result_counter_expr != NULL)
+	{
+		ec = get_sql_expr_eval_context_for_rhendb(NULL, 0, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+
+		int error_code = 0;
+		data_type_info* result_counter_dti = infer_projected_type_sql_expr_for_rhendb(result_counter_expr, &ec, &error_code);
+		if(result_counter_dti == NULL || error_code)
+		{
+			printf("type validation errored for sort_operator_descriptor->result_counter : %d\n", error_code);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			return NULL;
+		}
+		if(result_counter_dti->type != BIT_FIELD && result_counter_dti->type != UINT && result_counter_dti->type != INT && result_counter_dti->type != LARGE_UINT && result_counter_dti->type != LARGE_INT)
+		{
+			printf("type not correct for sort_operator_descriptor->result_counter : %d\n", error_code);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			return NULL;
+		}
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
+
+		has_expr_eval_context = 1;
+	}
+
+	operator_resource_counter result = {.buffer_counter = max(2 * has_extended_type_info3(record_def, key_element_count, key_element_ids, PERSISTENT_EXT_SUB_TYPE), 2 * has_reference_to_extended_type)};
 
 	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_SORT);
-	d->params.sort = (sort_operator_params){result_counter, input_operator_desc->index, key_element_count, deep_clone_positional_accessors(key_element_ids, key_element_count), deep_clone_compare_directions(key_compare_direction, key_element_count), N_way_sort, min_run_size};
+	d->params.sort = (sort_operator_params){result_counter_expr, input_operator_desc->index, key_element_count, deep_clone_positional_accessors(key_element_ids, key_element_count), deep_clone_compare_directions(key_compare_direction, key_element_count), N_way_sort, min_run_size};
 	d->output_tuple_def = record_def;
 	d->resource_counter = result;
+	if(has_expr_eval_context)
+	{
+		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
+		*(d->expr_eval_context) = ec;
+	}
 
 	input_operator_desc->consumers_count++;
 

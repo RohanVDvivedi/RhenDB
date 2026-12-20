@@ -84,8 +84,8 @@ typedef struct offset_limit_operator_params offset_limit_operator_params;
 struct offset_limit_operator_params
 {
 	uint64_t input_operator_index;
-	tuples_down_counter offset_counter;
-	tuples_down_counter limit_counter;
+	sql_expression* offset_counter_expr;
+	sql_expression* limit_counter_expr;
 };
 
 typedef struct selection_operator_params selection_operator_params;
@@ -155,7 +155,7 @@ struct simple_aggregation_operator_params
 typedef struct sort_operator_params sort_operator_params;
 struct sort_operator_params
 {
-	tuples_down_counter result_counter;
+	sql_expression* result_counter_expr;
 	uint64_t input_operator_index;
 	uint32_t key_element_count;
 	positional_accessor* key_element_ids;
@@ -503,7 +503,7 @@ operator_desc* insert_stream_input_operator_descriptor(query_plan_desc* qpd, str
 
 operator_desc* insert_identity_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc);
 operator_desc* insert_row_rename_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const char* output_name, const char** column_names, uint64_t columns_count);
-operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, tuples_down_counter offset_counter, tuples_down_counter limit_counter);
+operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, sql_expression* offset_counter_expr, sql_expression* limit_counter_expr);
 
 operator_desc* insert_selection_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, sql_expression* expr);
 operator_desc* insert_cardinality_multiplier_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const positional_accessor* card_mul_pos);
@@ -516,7 +516,7 @@ operator_desc* insert_merge_sorted_inputs_operator_descriptor(query_plan_desc* q
 
 operator_desc* insert_simple_aggregation_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, uint32_t aggregate_functions_count, aggregate_function* const * aggregate_functions, const positional_accessor** aggregate_input_element_ids);
 
-operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, tuples_down_counter result_counter, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, const compare_direction* key_compare_direction, uint32_t N_way_sort, uint64_t min_run_size);
+operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, sql_expression* result_counter_expr, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, const compare_direction* key_compare_direction, uint32_t N_way_sort, uint64_t min_run_size);
 
 operator_desc* insert_sorted_aggregation_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, uint32_t aggregate_functions_count, aggregate_function* const * aggregate_functions, const positional_accessor** aggregate_input_element_ids);
 operator_desc* insert_hash_aggregation_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, uint32_t key_element_count, const positional_accessor* key_element_ids, uint32_t aggregate_functions_count, aggregate_function* const * aggregate_functions, const positional_accessor** aggregate_input_element_ids, uint32_t min_part_size);
