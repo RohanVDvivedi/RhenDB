@@ -92,7 +92,7 @@ int main(int argc, char** argv)
 
 		operator_desc* bnlj = insert_block_nested_loop_join_operator_descriptor(qpd1, input_0, input_1_, join_expr_sql->expr, JOIN_PRESERVATION_TYPE, MIN_BLOCK_SIZE);
 
-		operator_desc* bnlj_sorted = insert_sort_operator_descriptor(qpd1, TUPLES_DOWN_COUNTER_INF, bnlj, 2, O_KEY_POS, O_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* bnlj_sorted = insert_sort_operator_descriptor(qpd1, NULL, bnlj, 2, O_KEY_POS, O_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 	}
 
 	query_plan_desc* qpd2 = get_new_query_plan_descriptor(&tx, NULL);
@@ -104,13 +104,13 @@ int main(int argc, char** argv)
 
 		operator_desc* input_1 = insert_stream_input_operator_descriptor(qpd2, &s2_2, &record_def);
 
-		operator_desc* sort_0 = insert_sort_operator_descriptor(qpd2, TUPLES_DOWN_COUNTER_INF, input_0, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sort_0 = insert_sort_operator_descriptor(qpd2, NULL, input_0, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 
-		operator_desc* sort_1 = insert_sort_operator_descriptor(qpd2, TUPLES_DOWN_COUNTER_INF, input_1, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sort_1 = insert_sort_operator_descriptor(qpd2, NULL, input_1, RECORD_S_KEY_ELEMENT_COUNT, KEY_POS, CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 
 		operator_desc* sort_join = insert_sort_merge_join_operator_descriptor(qpd2, sort_0, KEY_POS, sort_1, KEY_POS, CMP_DIR, RECORD_S_KEY_ELEMENT_COUNT, JOIN_PRESERVATION_TYPE, MIN_BLOCK_SIZE, NULL);
 
-		operator_desc* sort_join_sorder = insert_sort_operator_descriptor(qpd2, TUPLES_DOWN_COUNTER_INF, sort_join, 2, O_KEY_POS, O_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* sort_join_sorder = insert_sort_operator_descriptor(qpd2, NULL, sort_join, 2, O_KEY_POS, O_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 	}
 
 	query_plan_desc* qpd3 = get_new_query_plan_descriptor(&tx, NULL);
@@ -124,7 +124,7 @@ int main(int argc, char** argv)
 
 		operator_desc* hash_join = insert_hash_join_operator_descriptor(qpd3, input_0, KEY_POS, input_1, KEY_POS, RECORD_S_KEY_ELEMENT_COUNT, JOIN_PRESERVATION_TYPE, MIN_PART_SIZE, NULL);
 
-		operator_desc* hash_join_sorted = insert_sort_operator_descriptor(qpd3, TUPLES_DOWN_COUNTER_INF, hash_join, 2, O_KEY_POS, O_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
+		operator_desc* hash_join_sorted = insert_sort_operator_descriptor(qpd3, NULL, hash_join, 2, O_KEY_POS, O_CMP_DIR, N_WAY_SORT, SMALLEST_RUN_SIZE);
 	}
 
 	query_plan* qp[] = {get_new_query_plan(qpd1), get_new_query_plan(qpd2), get_new_query_plan(qpd3)};
