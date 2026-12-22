@@ -51,6 +51,7 @@ static void* next_tuple(operator* o, int* error_code)
 				this_state->offset_counter = TUPLES_DOWN_COUNTER_ZERO;
 			else if(compare_datum_rhendb(&(offset_val.value), offset_dti, &((const datum){.uint_value = UINT64_MAX}), UINT_NON_NULLABLE[8], o->self_query_plan->desc->curr_tx) >= 0) // too big of a number, taken as infinity
 			{
+				destroy_projected_value(offset_val);
 				// so we produce nothing
 				o->destroy_state(o);
 				return NULL;
@@ -66,6 +67,8 @@ static void* next_tuple(operator* o, int* error_code)
 				else if(offset_dti->type == LARGE_INT)
 					this_state->offset_counter = TUPLES_DOWN_COUNTER_FIN(offset_val.value.large_int_value.raw_uint_value.limbs[0]);
 			}
+
+			destroy_projected_value(offset_val);
 		}
 
 		if(o->desc->params.offset_limit.limit_counter_expr != NULL)
@@ -90,6 +93,7 @@ static void* next_tuple(operator* o, int* error_code)
 
 			if(compare_datum_rhendb(&(limit_val.value), limit_dti, &((const datum){.uint_value = 0}), UINT_NON_NULLABLE[8], o->self_query_plan->desc->curr_tx) <= 0) // NULL or lesser than equal to 0, then start from beginning
 			{
+				destroy_projected_value(limit_val);
 				// so we produce nothing
 				o->destroy_state(o);
 				return NULL;
@@ -107,6 +111,8 @@ static void* next_tuple(operator* o, int* error_code)
 				else if(limit_dti->type == LARGE_INT)
 					this_state->limit_counter = TUPLES_DOWN_COUNTER_FIN(limit_val.value.large_int_value.raw_uint_value.limbs[0]);
 			}
+
+			destroy_projected_value(limit_val);
 		}
 
 		this_state->counters_inited = 1;

@@ -285,6 +285,7 @@ static void* next_tuple(operator* o, int* error_code)
 
 			if(compare_datum_rhendb(&(counter_val.value), counter_dti, &((const datum){.uint_value = 0}), UINT_NON_NULLABLE[8], o->self_query_plan->desc->curr_tx) <= 0) // NULL or lesser than equal to 0, then start from beginning
 			{
+				destroy_projected_value(counter_val);
 				// so we produce nothing
 				o->destroy_state(o);
 				return NULL;
@@ -302,6 +303,8 @@ static void* next_tuple(operator* o, int* error_code)
 				else if(counter_dti->type == LARGE_INT)
 					this_state->result_counter = TUPLES_DOWN_COUNTER_FIN(counter_val.value.large_int_value.raw_uint_value.limbs[0]);
 			}
+
+			destroy_projected_value(counter_val);
 		}
 
 		this_state->result_counter_inited = 1;
