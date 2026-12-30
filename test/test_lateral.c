@@ -95,6 +95,26 @@ int main(int argc, char** argv)
 		}
 	}
 
+	sql* join_expr_sql = NULL;
+	if(argc >= 3)
+	{
+		dstring join_expr = get_dstring_pointing_to_cstring(argv[2]);
+		stream strm;
+		initialize_dstring_stream(&strm, &join_expr);
+		int error = 0;
+		join_expr_sql = parse_sql(&strm, &error);
+		if(error || join_expr_sql->type != EXPR)
+		{
+			printf("ERROR PARSING SQL %s\n", (((!error) && join_expr_sql->type == EXPR) ? "EXPR" : "not EXPR"));
+			exit(-1);
+		}
+		if(has_sub_query_in_sql_exp(join_expr_sql->expr))
+		{
+			printf("ERROR PARSING SQL EXPR HAS SUB QUERY\n");
+			exit(-1);
+		}
+	}
+
 	query_plan_desc* qpd = get_new_query_plan_descriptor(&tx, NULL);
 
 	{
@@ -104,6 +124,10 @@ int main(int argc, char** argv)
 
 		sub_query_plan_descriptor_maker sqpdm = {NULL, make_new_sub_query_plan_descriptor};
 		operator_desc* lateral = insert_sub_query_injector_operator_descriptor(qpd, rdata, &sqpdm);
+
+		operator_desc* joined = cdata;
+		if(join_expr_sql != NULL)
+			joined = insert_selection_operator_descriptor(qpd, lateral, join_expr_sql->expr);
 	}
 
 	query_plan* qp = get_new_query_plan(qpd);
@@ -129,6 +153,8 @@ int main(int argc, char** argv)
 
 	if(filter_expr_sql != NULL)
 		delete_sql(filter_expr_sql);
+	if(join_expr_sql != NULL)
+		delete_sql(join_expr_sql);
 
 	deinitialize_transaction(&tx);
 
