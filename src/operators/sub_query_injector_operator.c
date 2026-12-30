@@ -11,6 +11,8 @@ struct op_state
 	const tuple_def* right_tuple_def;
 
 	void* left_tuple; // current left tuple
+
+	unsigned int did_left_tuple_ever_matched:1;
 };
 
 // when has_left_input_operator_index = 0, outputs right side tuples directly
@@ -84,6 +86,7 @@ static void* next_tuple2(operator* o, int* error_code)
 				o->destroy_state(o);
 				return NULL;
 			}
+			this_state->did_left_tuple_ever_matched = 0;
 
 			// set it in the expr_eval_context
 			set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 1, this_state->left_tuple);
@@ -103,11 +106,19 @@ static void* next_tuple2(operator* o, int* error_code)
 			}
 			else
 			{
+				void* output_tuple = NULL;
+				if(this_state->did_left_tuple_ever_matched == 0) // if left tuple never got a match we produce it never the less so a later selection operator can make it act like PRESERVE_NONE or PRESERVE_LEFT lateral joins
+					output_tuple = produce_join_result(o, this_state->left_tuple, NULL);
+
 				free(this_state->left_tuple);
 				this_state->left_tuple = NULL;
+				this_state->did_left_tuple_ever_matched = 0;
 
 				destroy_query_plan(this_state->right_sub_query_plan);
 				this_state->right_sub_query_plan = NULL;
+
+				if(output_tuple != NULL)
+					return output_tuple;
 
 				continue;
 			}
@@ -152,6 +163,7 @@ void open_sub_query_injector_operator(operator* o)
 	this_state->left_tuple_def = NULL;
 	this_state->right_tuple_def = o->desc->params.sub_query_injector.sub_query_qpd->output_tuple_def;
 	this_state->left_tuple = NULL;
+	this_state->did_left_tuple_ever_matched = 0;
 
 	if(o->desc->params.sub_query_injector.has_left_input_operator_index)
 	{
