@@ -124,6 +124,7 @@ static void* next_tuple2(operator* o, int* error_code)
 			}
 		}
 
+		this_state->did_left_tuple_ever_matched = 1;
 		void* output_tuple = produce_join_result(o, this_state->left_tuple, right_tuple);
 		free(right_tuple);
 		return output_tuple;
