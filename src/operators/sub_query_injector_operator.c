@@ -9,6 +9,8 @@ struct op_state
 
 	const tuple_def* left_tuple_def;
 	const tuple_def* right_tuple_def;
+
+	void* left_tuple; // current left tuple
 };
 
 // when has_left_input_operator_index = 0, outputs right side tuples directly
@@ -71,6 +73,51 @@ static void* next_tuple2(operator* o, int* error_code)
 
 	op_state* this_state = o->state;
 
+	while(1)
+	{
+		if(this_state->left_tuple != NULL)
+		{
+			// get the left side tuple
+			this_state->left_tuple = this_state->left_input_operator->next_tuple(this_state->left_input_operator, error_code);
+			if(this_state->left_tuple == NULL) 
+			{
+				o->destroy_state(o);
+				return NULL;
+			}
+
+			// set it in the expr_eval_context
+			set_input_tuples_in_context_for_rhendb_v(o->desc->expr_eval_context, 1, this_state->left_tuple);
+
+			// create right side sub plan
+			this_state->right_sub_query_plan = get_new_query_plan(o->desc->params.sub_query_injector.sub_query_qpd);
+		}
+
+		// get right side tuple from plan, and return it
+		void* right_tuple = next_tuple_from_query_plan(this_state->right_sub_query_plan, error_code);
+		if(right_tuple == NULL) // if scan ended exit this loop
+		{
+			if(*error_code)
+			{
+				o->destroy_state(o);
+				return NULL;
+			}
+			else
+			{
+				free(this_state->left_tuple);
+				this_state->left_tuple = NULL;
+
+				destroy_query_plan(this_state->right_sub_query_plan);
+				this_state->right_sub_query_plan = NULL;
+
+				continue;
+			}
+		}
+
+		void* output_tuple = produce_join_result(o, this_state->left_tuple, right_tuple);
+		free(right_tuple);
+		return output_tuple;
+	}
+
 	return NULL;
 }
 
@@ -79,6 +126,9 @@ static void destroy_state(operator* o)
 	if(o->state != NULL)
 	{
 		op_state* this_state = o->state;
+
+		if(this_state->left_tuple != NULL)
+			free(this_state->left_tuple);
 
 		if(this_state->left_input_operator != NULL)
 			this_state->left_input_operator->destroy_state(this_state->left_input_operator);
@@ -99,6 +149,7 @@ void open_sub_query_injector_operator(operator* o)
 	this_state->right_sub_query_plan = NULL;
 	this_state->left_tuple_def = NULL;
 	this_state->right_tuple_def = o->desc->params.sub_query_injector.sub_query_qpd->output_tuple_def;
+	this_state->left_tuple = NULL;
 
 	if(o->desc->params.sub_query_injector.has_left_input_operator_index)
 	{
