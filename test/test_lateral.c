@@ -20,16 +20,16 @@
 
 #define PRINT_DATA
 
-interim_tuple_store* ots_p = NULL;
+interim_tuple_store* its_p = NULL;
 sql* filter_expr_sql = NULL;
 
 query_plan_desc* make_new_sub_query_plan_descriptor(void* context, transaction* curr_tx, const sql_expr_eval_context* this_sub_query_expr_eval_context)
 {
 	query_plan_desc* qpd = get_new_query_plan_descriptor(curr_tx, this_sub_query_expr_eval_context);
 
-	operator_desc* cdata = insert_constant_dataset_operator_descriptor(qpd, ots_p, &record_def2);
+	operator_desc* cdata = insert_constant_dataset_operator_descriptor(qpd, its_p, &record_def2);
 
-	operator_desc* rdata = insert_row_rename_operator_descriptor(qpd, cdata, "inner", NULL, 0);
+	operator_desc* rdata = insert_row_rename_operator_descriptor(qpd, cdata, "internal", NULL, 0);
 
 	operator_desc* filtered = cdata;
 	if(filter_expr_sql != NULL)
@@ -57,22 +57,22 @@ int main(int argc, char** argv)
 	transaction tx;
 	initialize_transaction(&tx, &rdb);
 
-	interim_tuple_store* its_p = get_new_interim_tuple_store(4096);
+	interim_tuple_store* ots_p = get_new_interim_tuple_store(4096);
 	for(int i = 8; i < 33; i+=2)
 	{
 		char buffer[300];
 		construct_record(buffer, i, 0, (i % 3 == 0) ? NULL : "Rohan Dvivedi");
 
-		append_tuple_to_interim_tuple_store(its_p, buffer, &(record_def.size_def));
+		append_tuple_to_interim_tuple_store(ots_p, buffer, &(record_def.size_def));
 	}
 
-	ots_p = get_new_interim_tuple_store(4096);
+	its_p = get_new_interim_tuple_store(4096);
 	for(int i = 12; i < 37; i+=3)
 	{
 		char buffer[300];
 		construct_record2(buffer, i);
 
-		append_tuple_to_interim_tuple_store(ots_p, buffer, &(record_def2.size_def));
+		append_tuple_to_interim_tuple_store(its_p, buffer, &(record_def2.size_def));
 	}
 
 	filter_expr_sql = NULL;
@@ -98,9 +98,9 @@ int main(int argc, char** argv)
 	query_plan_desc* qpd = get_new_query_plan_descriptor(&tx, NULL);
 
 	{
-		operator_desc* cdata = insert_constant_dataset_operator_descriptor(qpd, its_p, &record_def);
+		operator_desc* cdata = insert_constant_dataset_operator_descriptor(qpd, ots_p, &record_def);
 
-		operator_desc* rdata = insert_row_rename_operator_descriptor(qpd, cdata, "outer", NULL, 0);
+		operator_desc* rdata = insert_row_rename_operator_descriptor(qpd, cdata, "external", NULL, 0);
 
 		sub_query_plan_descriptor_maker sqpdm = {NULL, make_new_sub_query_plan_descriptor};
 		operator_desc* lateral = insert_sub_query_injector_operator_descriptor(qpd, rdata, &sqpdm);
