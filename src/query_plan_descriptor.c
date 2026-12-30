@@ -2021,7 +2021,6 @@ operator_desc* insert_block_nested_loop_semi_join_operator_descriptor(query_plan
 	{
 		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
 		*(d->expr_eval_context) = ec;
-
 	}
 
 	left_input_operator_desc->consumers_count++;
@@ -2380,10 +2379,6 @@ operator_desc* insert_hash_set_ops_operator_descriptor(query_plan_desc* qpd, ope
 	return d;
 }
 
-// ---------------------------------------------------------------------------------------------------
-// table write / lookup ops : output schema is the same flag-based context tuple as the scan operator
-// ---------------------------------------------------------------------------------------------------
-
 operator_desc* insert_pointer_lookup_operator_descriptor(query_plan_desc* qpd, operator_desc* input_operator_desc, const fetched_table* ftabl, const positional_accessor* partition_id_from_source_positional_accessor, const positional_accessor* tuple_pointer_from_source_positional_accessor, uint64_t lookup_batch_size, int output_flags, int additional_flags)
 {
 	if(input_operator_desc == NULL || !does_query_plan_descriptor_contains_operator_descriptor(qpd, input_operator_desc))
@@ -2585,6 +2580,97 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 	return d;
 }
 
+operator_desc* insert_sub_query_injector_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const sub_query_plan_descriptor_maker* sqpd_maker)
+{
+	if(left_input_operator_desc != NULL && !does_query_plan_descriptor_contains_operator_descriptor(qpd, left_input_operator_desc))
+	{
+		printf("left_input_operator_desc invalid for sub_query_injector_operator_descriptor\n");
+		return NULL;
+	}
+
+	if(left_input_operator_desc != NULL && left_input_operator_desc->consumers_count > 0)
+	{
+		printf("left_input_operator_desc already has a consumer for sub_query_injector_operator_descriptor\n");
+		return NULL;
+	}
+
+	const tuple_def* left_input_tuple_def = NULL;
+	if(left_input_operator_desc != NULL)
+		left_input_tuple_def = left_input_operator_desc->output_tuple_def;
+
+	sql_expr_eval_context* ec = malloc(sizeof(sql_expr_eval_context));
+	(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def}, (left_input_tuple_def == NULL) ? 0 : 1, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+
+	// make a sub query plan descriptor
+	query_plan_desc* sub_query_qpd = sqpd_maker->make_new_sub_query_plan_descriptor(sqpd_maker->context, qpd->curr_tx, ec);
+
+	// now we have the right side tuple def
+	const tuple_def* right_input_tuple_def = sub_query_qpd->output_tuple_def;
+
+	tuple_def* output_tuple_def = (tuple_def*) right_input_tuple_def;
+	if(left_input_tuple_def != NULL) // if it has left_tuple_def it is a lateral join kind of thing
+	{
+		data_type_info* output_dti = malloc(sizeof_tuple_data_type_info(2));
+		uint64_t max_output_tuple_size = 8;
+
+		{
+			data_type_info* left_dti = left_input_tuple_def->type_info;
+
+			if(left_dti->type == BIT_FIELD)
+				max_output_tuple_size += 9;
+			else
+				max_output_tuple_size += left_dti->is_variable_sized ? (8 + left_dti->max_size) : (1 + left_dti->size);
+
+			strncpy(output_dti->containees[0].field_name, "left", 64);
+			output_dti->containees[0].al.type_info = shallow_clone_into_nullable_type(left_dti);
+		}
+
+		{
+			data_type_info* right_dti = right_input_tuple_def->type_info;
+
+			if(right_dti->type == BIT_FIELD)
+				max_output_tuple_size += 9;
+			else
+				max_output_tuple_size += right_dti->is_variable_sized ? (8 + right_dti->max_size) : (1 + right_dti->size);
+
+			strncpy(output_dti->containees[1].field_name, "right", 64);
+			output_dti->containees[1].al.type_info = shallow_clone_into_nullable_type(right_dti);
+		}
+
+		if(max_output_tuple_size > MAX_INTERMEDIATE_TUPLE_SIZE)
+		{
+			printf("too big output tuple for btree_index_nested_loop_join_operator_descriptor\n");
+			free((data_type_info*) output_dti->containees[0].al.type_info);
+			free((data_type_info*) output_dti->containees[1].al.type_info);
+			free(output_dti);
+			destroy_query_plan_descriptor(sub_query_qpd);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
+			return NULL;
+		}
+
+		initialize_tuple_data_type_info(output_dti, "join", 0, max_output_tuple_size, 2);
+
+		output_tuple_def = malloc(sizeof(tuple_def));
+		initialize_tuple_def(output_tuple_def, output_dti);
+	}
+
+	operator_resource_counter result = {};
+
+	operator_desc* d = get_new_registered_operator_descriptor_for_query_plan_descriptor(qpd, OP_SUB_QUERY_INJECTOR);
+	d->params.sub_query_injector = (sub_query_injector_params){left_input_operator_desc != NULL, (left_input_operator_desc != NULL) ? left_input_operator_desc->index : 0, sub_query_qpd};
+	d->output_tuple_def = output_tuple_def;
+	d->resource_counter = result;
+	d->expr_eval_context = ec;
+
+	if(left_input_operator_desc != NULL)
+		left_input_operator_desc->consumers_count++;
+
+	qpd->output_tuple_def = d->output_tuple_def;
+
+	return d;
+}
+
 // ---------------------------------------------------------------------------------------------------
 // destroy : free everything the descriptor owns, like each operator's free_resources() does
 // ---------------------------------------------------------------------------------------------------
@@ -2684,6 +2770,17 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 			{
 				if(output_tuple_def != NULL)
 					destroy_index_scan_output_tuple_def(output_tuple_def, d->params.btree_index_scan.output_flags);
+				break;
+			}
+			case OP_SUB_QUERY_INJECTOR :
+			{
+				if(d->params.sub_query_injector.has_left_input_operator_index)
+				{
+					free((data_type_info*) output_tuple_def->type_info->containees[0].al.type_info);
+					free((data_type_info*) output_tuple_def->type_info->containees[1].al.type_info);
+					free((data_type_info*) output_tuple_def->type_info);
+					free(output_tuple_def);
+				}
 				break;
 			}
 			default :
@@ -2849,6 +2946,10 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 				for(uint64_t k = 0; k < d->params.merge_sorted_inputs.input_operators_count; k++)
 					((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.merge_sorted_inputs.input_operator_indices[k]))->consumers_count--;
 				break;
+			case OP_SUB_QUERY_INJECTOR :
+				if(d->params.sub_query_injector.has_left_input_operator_index)
+					((operator_desc*) get_from_front_of_arraylist(&(qpd->operator_descriptors), d->params.sub_query_injector.left_input_operator_index))->consumers_count--;
+				break;
 			// leaf operators (constant_dataset, generator, stream_input, scan, btree_index_scan) consume from no input
 			default :
 				break;
@@ -2929,6 +3030,10 @@ int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd)
 		else if(d->type == OP_BTREE_INDEX_NESTED_LOOP_SEMI_JOIN)
 		{
 			destroy_query_plan_descriptor(d->params.btree_index_nested_loop_semi_join.btree_index_lookup_qpd);
+		}
+		else if(d->type == OP_SUB_QUERY_INJECTOR)
+		{
+			destroy_query_plan_descriptor(d->params.sub_query_injector.sub_query_qpd);
 		}
 
 		// delete the expression evaluation context template, if this operator built one

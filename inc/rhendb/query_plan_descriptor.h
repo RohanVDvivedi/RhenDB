@@ -355,6 +355,21 @@ struct btree_index_nested_loop_semi_join_params
 	sql_expression* join_expr; // optional conjunction
 };
 
+typedef struct sub_query_plan_descriptor_maker sub_query_plan_descriptor_maker;
+struct sub_query_plan_descriptor_maker
+{
+	void* context;
+	query_plan_desc* (*make_new_sub_query_plan_descriptor)(void* context, transaction* curr_tx, const sql_expr_eval_context* this_sub_query_expr_eval_context);
+};
+
+typedef struct sub_query_injector_params sub_query_injector_params;
+struct sub_query_injector_params
+{
+	unsigned int has_left_input_operator_index;
+	uint64_t left_input_operator_index;
+	query_plan_desc* sub_query_qpd;
+};
+
 // ===================================================================================================
 // descriptor types
 // ===================================================================================================
@@ -407,6 +422,8 @@ enum operator_descriptor_type
 
 	OP_BTREE_INDEX_NESTED_LOOP_JOIN,
 	OP_BTREE_INDEX_NESTED_LOOP_SEMI_JOIN,
+
+	OP_SUB_QUERY_INJECTOR,
 };
 
 typedef struct operator_desc operator_desc;
@@ -463,6 +480,8 @@ struct operator_desc
 
 		btree_index_nested_loop_join_params           btree_index_nested_loop_join;
 		btree_index_nested_loop_semi_join_params      btree_index_nested_loop_semi_join;
+
+		sub_query_injector_params                     sub_query_injector;
 	} params;
 
 	const tuple_def* output_tuple_def;
@@ -546,6 +565,9 @@ operator_desc* insert_btree_index_scan_operator_descriptor(query_plan_desc* qpd,
 // i.e. in the conditions key_def-s and key_tuple-s may not be populated they will we overwritten anyway
 operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, join_preserve_type ptype, uint64_t lookup_batch_size, sql_expression* join_expr);
 operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const fetched_index* findx, btree_index_conditional conditions, semi_join_type stype, uint64_t lookup_batch_size, sql_expression* join_expr);
+
+// left_input_operator_desc can be NULL here, if all you want is to scan the sub query generated, else a lateral join without join condition will be executed
+operator_desc* insert_sub_query_injector_operator_descriptor(query_plan_desc* qpd, operator_desc* left_input_operator_desc, const sub_query_plan_descriptor_maker* sqpd_maker);
 
 int destroy_most_recently_inserted_operator_descriptor(query_plan_desc* qpd);
 
