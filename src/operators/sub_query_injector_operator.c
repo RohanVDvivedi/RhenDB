@@ -75,7 +75,7 @@ static void* next_tuple2(operator* o, int* error_code)
 
 	while(1)
 	{
-		if(this_state->left_tuple != NULL)
+		if(this_state->left_tuple == NULL)
 		{
 			// get the left side tuple
 			this_state->left_tuple = this_state->left_input_operator->next_tuple(this_state->left_input_operator, error_code);
@@ -135,6 +135,8 @@ static void destroy_state(operator* o)
 
 		if(this_state->right_sub_query_plan != NULL)
 			destroy_query_plan(this_state->right_sub_query_plan);
+
+		free(this_state);
 	}
 	o->state = NULL;
 }
