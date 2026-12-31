@@ -450,27 +450,29 @@ operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, ope
 		return NULL;
 	}
 
-	sql_expr_eval_context ec;
-	int has_expr_eval_context = 0;
+	sql_expr_eval_context* ec = NULL;
 	int has_reference_to_extended_type = 0;
 	if(offset_counter_expr != NULL || limit_counter_expr != NULL)
 	{
-		ec = get_sql_expr_eval_context_for_rhendb(NULL, 0, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+		ec = malloc(sizeof(sql_expr_eval_context));
+		(*ec) = get_sql_expr_eval_context_for_rhendb(NULL, 0, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 		if(offset_counter_expr != NULL)
 		{
 			int error_code = 0;
-			data_type_info* offset_counter_dti = infer_projected_type_sql_expr_for_rhendb(offset_counter_expr, &ec, &error_code);
+			data_type_info* offset_counter_dti = infer_projected_type_sql_expr_for_rhendb(offset_counter_expr, ec, &error_code);
 			if(offset_counter_dti == NULL || error_code)
 			{
 				printf("type validation errored for sort_operator_descriptor->offset_counter : %d\n", error_code);
-				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+				free(ec);
 				return NULL;
 			}
 			if(offset_counter_dti->type != BIT_FIELD && offset_counter_dti->type != UINT && offset_counter_dti->type != INT && offset_counter_dti->type != LARGE_UINT && offset_counter_dti->type != LARGE_INT)
 			{
 				printf("type not correct for sort_operator_descriptor->offset_counter : %d\n", error_code);
-				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+				free(ec);
 				return NULL;
 			}
 		}
@@ -478,24 +480,24 @@ operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, ope
 		if(limit_counter_expr != NULL)
 		{
 			int error_code = 0;
-			data_type_info* limit_counter_dti = infer_projected_type_sql_expr_for_rhendb(limit_counter_expr, &ec, &error_code);
+			data_type_info* limit_counter_dti = infer_projected_type_sql_expr_for_rhendb(limit_counter_expr, ec, &error_code);
 			if(limit_counter_dti == NULL || error_code)
 			{
 				printf("type validation errored for sort_operator_descriptor->limit_counter : %d\n", error_code);
-				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+				free(ec);
 				return NULL;
 			}
 			if(limit_counter_dti->type != BIT_FIELD && limit_counter_dti->type != UINT && limit_counter_dti->type != INT && limit_counter_dti->type != LARGE_UINT && limit_counter_dti->type != LARGE_INT)
 			{
 				printf("type not correct for sort_operator_descriptor->limit_counter : %d\n", error_code);
-				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+				free(ec);
 				return NULL;
 			}
 		}
 
-		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
-
-		has_expr_eval_context = 1;
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 	}
 
 	operator_resource_counter result = {.job_counter = 1, .buffer_counter = 2 * has_reference_to_extended_type};
@@ -504,11 +506,7 @@ operator_desc* insert_offset_limit_operator_descriptor(query_plan_desc* qpd, ope
 	d->params.offset_limit = (offset_limit_operator_params){input_operator_desc->index, offset_counter_expr, limit_counter_expr};
 	d->output_tuple_def = input_tuple_def;
 	d->resource_counter = result;
-	if(has_expr_eval_context)
-	{
-		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-		*(d->expr_eval_context) = ec;
-	}
+	d->expr_eval_context = ec;
 
 	input_operator_desc->consumers_count++;
 
@@ -538,16 +536,18 @@ operator_desc* insert_selection_operator_descriptor(query_plan_desc* qpd, operat
 		return NULL;
 	}
 
-	sql_expr_eval_context ec = get_sql_expr_eval_context_for_rhendb((tuple_def**)(&input_tuple_def), 1, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+	sql_expr_eval_context* ec = malloc(sizeof(sql_expr_eval_context));
+	(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def**)(&input_tuple_def), 1, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 	int error_code = 0;
-	if(!is_valid_using_infer_sql_expr_for_rhendb(expr, &ec, &error_code))
+	if(!is_valid_using_infer_sql_expr_for_rhendb(expr, ec, &error_code))
 	{
 		printf("type validation errored for selection_operator_descriptor : %d\n", error_code);
-		delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+		delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+		free(ec);
 		return NULL;
 	}
-	int has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
+	int has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 
 	operator_resource_counter result = has_sub_query_in_sql_exp(expr)
 		? (operator_resource_counter){.buffer_counter = has_reference_to_extended_type * 2, .thread_counter = 1}
@@ -557,8 +557,7 @@ operator_desc* insert_selection_operator_descriptor(query_plan_desc* qpd, operat
 	d->params.selection = (selection_operator_params){input_operator_desc->index, expr};
 	d->output_tuple_def = input_tuple_def;
 	d->resource_counter = result;
-	d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-	*(d->expr_eval_context) = ec;
+	d->expr_eval_context = ec;
 
 	input_operator_desc->consumers_count++;
 
@@ -615,7 +614,6 @@ operator_desc* insert_cardinality_multiplier_operator_descriptor(query_plan_desc
 	d->params.cardinality_multiplier = (cardinality_multiplier_operator_params){input_operator_desc->index, deep_clone_positional_accessors(card_mul_pos, 1)};
 	d->output_tuple_def = input_tuple_def;
 	d->resource_counter = result;
-	d->expr_eval_context = NULL;
 
 	input_operator_desc->consumers_count++;
 
@@ -657,7 +655,6 @@ operator_desc* insert_filter_NULLs_and_absentees_operator_descriptor(query_plan_
 	d->params.filter_NULLs_and_absentees = (filter_NULLs_and_absentees_operator_params){input_operator_desc->index, deep_clone_positional_accessors(filter_positions, filter_positions_count), filter_positions_count};
 	d->output_tuple_def = input_tuple_def;
 	d->resource_counter = result;
-	d->expr_eval_context = NULL;
 
 	input_operator_desc->consumers_count++;
 
@@ -711,30 +708,30 @@ operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, sql_express
 		return NULL;
 	}
 
-	sql_expr_eval_context ec;
-	int has_expr_eval_context = 0;
+	sql_expr_eval_context* ec = NULL;;
 	int has_reference_to_extended_type = 0;
 	if(result_counter_expr != NULL)
 	{
-		ec = get_sql_expr_eval_context_for_rhendb(NULL, 0, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+		ec = malloc(sizeof(sql_expr_eval_context));
+		(*ec) = get_sql_expr_eval_context_for_rhendb(NULL, 0, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 		int error_code = 0;
-		data_type_info* result_counter_dti = infer_projected_type_sql_expr_for_rhendb(result_counter_expr, &ec, &error_code);
+		data_type_info* result_counter_dti = infer_projected_type_sql_expr_for_rhendb(result_counter_expr, ec, &error_code);
 		if(result_counter_dti == NULL || error_code)
 		{
 			printf("type validation errored for sort_operator_descriptor->result_counter : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
 			return NULL;
 		}
 		if(result_counter_dti->type != BIT_FIELD && result_counter_dti->type != UINT && result_counter_dti->type != INT && result_counter_dti->type != LARGE_UINT && result_counter_dti->type != LARGE_INT)
 		{
 			printf("type not correct for sort_operator_descriptor->result_counter : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
 			return NULL;
 		}
-		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
-
-		has_expr_eval_context = 1;
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 	}
 
 	operator_resource_counter result = {.buffer_counter = max(2 * has_extended_type_info3(record_def, key_element_count, key_element_ids, PERSISTENT_EXT_SUB_TYPE), 2 * has_reference_to_extended_type)};
@@ -743,11 +740,7 @@ operator_desc* insert_sort_operator_descriptor(query_plan_desc* qpd, sql_express
 	d->params.sort = (sort_operator_params){result_counter_expr, input_operator_desc->index, key_element_count, deep_clone_positional_accessors(key_element_ids, key_element_count), deep_clone_compare_directions(key_compare_direction, key_element_count), N_way_sort, min_run_size};
 	d->output_tuple_def = record_def;
 	d->resource_counter = result;
-	if(has_expr_eval_context)
-	{
-		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-		*(d->expr_eval_context) = ec;
-	}
+	d->expr_eval_context = ec;
 
 	input_operator_desc->consumers_count++;
 
@@ -787,7 +780,8 @@ operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, opera
 		return NULL;
 	}
 
-	sql_expr_eval_context ec = get_sql_expr_eval_context_for_rhendb((tuple_def**)(&input_tuple_def), 1, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+	sql_expr_eval_context* ec = malloc(sizeof(sql_expr_eval_context));
+	(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def**)(&input_tuple_def), 1, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 	int has_sub_query = 0;
 
@@ -796,17 +790,18 @@ operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, opera
 		if(projection_descriptions[i].type == PROJECT_EXPRESSION)
 		{
 			int error_code = 0;
-			if(!is_valid_using_infer_sql_expr_for_rhendb(projection_descriptions[i].expr, &ec, &error_code))
+			if(!is_valid_using_infer_sql_expr_for_rhendb(projection_descriptions[i].expr, ec, &error_code))
 			{
 				printf("type validation errored for projection_operator_descriptor : %d @ index : %u\n", error_code, i);
-				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+				delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+				free(ec);
 				return NULL;
 			}
 
 			has_sub_query = has_sub_query || has_sub_query_in_sql_exp(projection_descriptions[i].expr);
 		}
 	}
-	int has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
+	int has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 
 	operator_resource_counter result = has_sub_query
 		? (operator_resource_counter){.buffer_counter = has_reference_to_extended_type * 2, .thread_counter = 1}
@@ -822,7 +817,7 @@ operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, opera
 		if(projection_descriptions[i].type == PROJECT_EXPRESSION)
 		{
 			int error_code = 0;
-			col_dti = infer_projected_type_sql_expr_for_rhendb(projection_descriptions[i].expr, &ec, &error_code);
+			col_dti = infer_projected_type_sql_expr_for_rhendb(projection_descriptions[i].expr, ec, &error_code);
 		}
 		else if(projection_descriptions[i].type == PROJECT_IDENTITY)
 			col_dti = shallow_clone_into_nullable_type((data_type_info*) get_type_info_for_element_from_tuple_def(input_tuple_def, projection_descriptions[i].pa));
@@ -852,7 +847,8 @@ operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, opera
 				free((data_type_info*) output_dti->containees[i].al.type_info);
 		}
 		free(output_dti);
-		delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+		delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+		free(ec);
 		return NULL;
 	}
 
@@ -865,8 +861,7 @@ operator_desc* insert_projection_operator_descriptor(query_plan_desc* qpd, opera
 	d->params.projection = (projection_operator_params){input_operator_desc->index, deep_clone_string(output_name), deep_clone_projection_descriptions(projection_descriptions, projection_descriptions_count), projection_descriptions_count};
 	d->output_tuple_def = output_tuple_def;
 	d->resource_counter = result;
-	d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-	*(d->expr_eval_context) = ec;
+	d->expr_eval_context = ec;
 
 	input_operator_desc->consumers_count++;
 
@@ -922,7 +917,6 @@ operator_desc* insert_scalar_projection_operator_descriptor(query_plan_desc* qpd
 	d->params.scalar_projection = (scalar_projection_operator_params){input_operator_desc->index, deep_clone_positional_accessors(scalar_pos, 1)};
 	d->output_tuple_def = output_tuple_def;
 	d->resource_counter = result;
-	d->expr_eval_context = NULL;
 
 	input_operator_desc->consumers_count++;
 
@@ -1442,25 +1436,24 @@ operator_desc* insert_block_nested_loop_join_operator_descriptor(query_plan_desc
 		return NULL;
 	}
 
-	sql_expr_eval_context ec;
-	int has_expr_eval_context = 0;
+	sql_expr_eval_context* ec = NULL;
 	int has_reference_to_extended_type = 0;
 	int has_sub_query = 0;
 	if(join_expr != NULL)
 	{
-		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+		ec = malloc(sizeof(sql_expr_eval_context));
+		(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 		int error_code = 0;
-		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, ec, &error_code))
 		{
 			printf("type validation errored for block_nested_loop_join_operator_descriptor : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
 			return NULL;
 		}
-		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 		has_sub_query = has_sub_query_in_sql_exp(join_expr);
-
-		has_expr_eval_context = 1;
 	}
 
 	operator_resource_counter result = has_sub_query
@@ -1500,8 +1493,11 @@ operator_desc* insert_block_nested_loop_join_operator_descriptor(query_plan_desc
 		free((data_type_info*) output_dti->containees[0].al.type_info);
 		free((data_type_info*) output_dti->containees[1].al.type_info);
 		free(output_dti);
-		if(has_expr_eval_context)
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+		if(ec != NULL)
+		{
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
+		}
 		return NULL;
 	}
 
@@ -1514,11 +1510,7 @@ operator_desc* insert_block_nested_loop_join_operator_descriptor(query_plan_desc
 	d->params.block_nested_loop_join = (block_nested_loop_join_operator_params){left_input_operator_desc->index, right_input_operator_desc->index, join_expr, ptype, min_block_size};
 	d->output_tuple_def = output_tuple_def;
 	d->resource_counter = result;
-	if(has_expr_eval_context)
-	{
-		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-		*(d->expr_eval_context) = ec;
-	}
+	d->expr_eval_context = ec;
 
 	left_input_operator_desc->consumers_count++;
 	right_input_operator_desc->consumers_count++;
@@ -1571,23 +1563,22 @@ operator_desc* insert_sort_merge_join_operator_descriptor(query_plan_desc* qpd, 
 		}
 	}
 
-	sql_expr_eval_context ec;
-	int has_expr_eval_context = 0;
+	sql_expr_eval_context* ec = NULL;
 	int has_reference_to_extended_type = 0;
 	if(join_expr != NULL)
 	{
-		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+		ec = malloc(sizeof(sql_expr_eval_context));
+		(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 		int error_code = 0;
-		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, ec, &error_code))
 		{
 			printf("type validation errored for sort_merge_join_operator_descriptor : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
 			return NULL;
 		}
-		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
-
-		has_expr_eval_context = 1;
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 	}
 
 	operator_resource_counter result = {.buffer_counter = max(has_extended_type_info3(left_input_tuple_def, key_element_count, left_key_element_ids, PERSISTENT_EXT_SUB_TYPE) + has_extended_type_info3(right_input_tuple_def, key_element_count, right_key_element_ids, PERSISTENT_EXT_SUB_TYPE), has_reference_to_extended_type * 2), .job_counter = 1};
@@ -1625,8 +1616,11 @@ operator_desc* insert_sort_merge_join_operator_descriptor(query_plan_desc* qpd, 
 		free((data_type_info*) output_dti->containees[0].al.type_info);
 		free((data_type_info*) output_dti->containees[1].al.type_info);
 		free(output_dti);
-		if(has_expr_eval_context)
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+		if(ec != NULL)
+		{
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
+		}
 		return NULL;
 	}
 
@@ -1639,11 +1633,7 @@ operator_desc* insert_sort_merge_join_operator_descriptor(query_plan_desc* qpd, 
 	d->params.sort_merge_join = (sort_merge_join_operator_params){left_input_operator_desc->index, deep_clone_positional_accessors(left_key_element_ids, key_element_count), right_input_operator_desc->index, deep_clone_positional_accessors(right_key_element_ids, key_element_count), deep_clone_compare_directions(key_compare_direction, key_element_count), key_element_count, ptype, min_block_size, join_expr};
 	d->output_tuple_def = output_tuple_def;
 	d->resource_counter = result;
-	if(has_expr_eval_context)
-	{
-		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-		*(d->expr_eval_context) = ec;
-	}
+	d->expr_eval_context = ec;
 
 	left_input_operator_desc->consumers_count++;
 	right_input_operator_desc->consumers_count++;
@@ -1696,23 +1686,22 @@ operator_desc* insert_hash_join_operator_descriptor(query_plan_desc* qpd, operat
 		}
 	}
 
-	sql_expr_eval_context ec;
-	int has_expr_eval_context = 0;
+	sql_expr_eval_context* ec = NULL;
 	int has_reference_to_extended_type = 0;
 	if(join_expr != NULL)
 	{
-		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+		ec = malloc(sizeof(sql_expr_eval_context));
+		(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 		int error_code = 0;
-		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, ec, &error_code))
 		{
 			printf("type validation errored for hash_join_operator_descriptor : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
 			return NULL;
 		}
-		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
-
-		has_expr_eval_context = 1;
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 	}
 
 	uint64_t left_side_buffers = has_extended_type_info3(left_input_tuple_def, key_element_count, left_key_element_ids, PERSISTENT_EXT_SUB_TYPE);
@@ -1753,8 +1742,11 @@ operator_desc* insert_hash_join_operator_descriptor(query_plan_desc* qpd, operat
 		free((data_type_info*) output_dti->containees[0].al.type_info);
 		free((data_type_info*) output_dti->containees[1].al.type_info);
 		free(output_dti);
-		if(has_expr_eval_context)
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+		if(ec != NULL)
+		{
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
+		}
 		return NULL;
 	}
 
@@ -1767,11 +1759,7 @@ operator_desc* insert_hash_join_operator_descriptor(query_plan_desc* qpd, operat
 	d->params.hash_join = (hash_join_operator_params){left_input_operator_desc->index, deep_clone_positional_accessors(left_key_element_ids, key_element_count), right_input_operator_desc->index, deep_clone_positional_accessors(right_key_element_ids, key_element_count), key_element_count, ptype, min_part_size, join_expr};
 	d->output_tuple_def = output_tuple_def;
 	d->resource_counter = result;
-	if(has_expr_eval_context)
-	{
-		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-		*(d->expr_eval_context) = ec;
-	}
+	d->expr_eval_context = ec;
 
 	left_input_operator_desc->consumers_count++;
 	right_input_operator_desc->consumers_count++;
@@ -1809,7 +1797,7 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 	}
 
 	// make a index lookup query plan descriptor
-	query_plan_desc* btree_index_lookup_qpd = get_new_query_plan_descriptor(qpd->curr_tx, NULL);
+	query_plan_desc* btree_index_lookup_qpd = get_new_query_plan_descriptor(qpd->curr_tx, NULL); // it will have no access to parent query variables
 	{
 		conditions.start_from_key_tuple = DUMMY_KEY_TUPLE;
 		conditions.start_from_key_def = left_input_tuple_def;
@@ -1873,24 +1861,23 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 	// now we have the right side tuple def
 	const tuple_def* right_input_tuple_def = btree_index_lookup_qpd->output_tuple_def;
 
-	sql_expr_eval_context ec;
-	int has_expr_eval_context = 0;
+	sql_expr_eval_context* ec = NULL;
 	int has_reference_to_extended_type = 0;
 	if(join_expr != NULL)
 	{
-		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+		ec = malloc(sizeof(sql_expr_eval_context));
+		(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 		int error_code = 0;
-		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, ec, &error_code))
 		{
 			printf("type validation errored for btree_index_nested_loop_join_operator_descriptor : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
 			destroy_query_plan_descriptor(btree_index_lookup_qpd);
 			return NULL;
 		}
-		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
-
-		has_expr_eval_context = 1;
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 	}
 
 	operator_resource_counter result = {.buffer_counter = (2 * has_reference_to_extended_type) + 2 + 1}; // for join expr + index scan + pointer lookup
@@ -1929,8 +1916,11 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 		free((data_type_info*) output_dti->containees[1].al.type_info);
 		free(output_dti);
 		destroy_query_plan_descriptor(btree_index_lookup_qpd);
-		if(has_expr_eval_context)
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+		if(ec != NULL)
+		{
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
+		}
 		return NULL;
 	}
 
@@ -1943,11 +1933,7 @@ operator_desc* insert_btree_index_nested_loop_join_operator_descriptor(query_pla
 	d->params.btree_index_nested_loop_join = (btree_index_nested_loop_join_params){left_input_operator_desc->index, btree_index_lookup_qpd, ptype, join_expr};
 	d->output_tuple_def = output_tuple_def;
 	d->resource_counter = result;
-	if(has_expr_eval_context)
-	{
-		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-		*(d->expr_eval_context) = ec;
-	}
+	d->expr_eval_context = ec;
 
 	left_input_operator_desc->consumers_count++;
 
@@ -1988,25 +1974,24 @@ operator_desc* insert_block_nested_loop_semi_join_operator_descriptor(query_plan
 		return NULL;
 	}
 
-	sql_expr_eval_context ec;
-	int has_expr_eval_context = 0;
+	sql_expr_eval_context* ec = NULL;
 	int has_reference_to_extended_type = 0;
 	int has_sub_query = 0;
 	if(join_expr != NULL)
 	{
-		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+		ec = malloc(sizeof(sql_expr_eval_context));
+		(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 		int error_code = 0;
-		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, ec, &error_code))
 		{
 			printf("type validation errored for block_nested_loop_semi_join_operator_descriptor : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
 			return NULL;
 		}
-		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 		has_sub_query = has_sub_query_in_sql_exp(join_expr);
-
-		has_expr_eval_context = 1;
 	}
 
 	operator_resource_counter result = has_sub_query
@@ -2017,11 +2002,7 @@ operator_desc* insert_block_nested_loop_semi_join_operator_descriptor(query_plan
 	d->params.block_nested_loop_semi_join = (block_nested_loop_semi_join_operator_params){left_input_operator_desc->index, right_input_operator_desc->index, join_expr, stype, min_block_size};
 	d->output_tuple_def = left_input_tuple_def;
 	d->resource_counter = result;
-	if(has_expr_eval_context)
-	{
-		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-		*(d->expr_eval_context) = ec;
-	}
+	d->expr_eval_context = ec;
 
 	left_input_operator_desc->consumers_count++;
 	right_input_operator_desc->consumers_count++;
@@ -2074,23 +2055,22 @@ operator_desc* insert_sort_merge_semi_join_operator_descriptor(query_plan_desc* 
 		}
 	}
 
-	sql_expr_eval_context ec;
-	int has_expr_eval_context = 0;
+	sql_expr_eval_context* ec = NULL;
 	int has_reference_to_extended_type = 0;
 	if(join_expr != NULL)
 	{
-		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+		ec = malloc(sizeof(sql_expr_eval_context));
+		(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 		int error_code = 0;
-		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, ec, &error_code))
 		{
 			printf("type validation errored for sort_merge_semi_join_operator_descriptor : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
 			return NULL;
 		}
-		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
-
-		has_expr_eval_context = 1;
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 	}
 
 	operator_resource_counter result = {.buffer_counter = max(has_extended_type_info3(left_input_tuple_def, key_element_count, left_key_element_ids, PERSISTENT_EXT_SUB_TYPE) + has_extended_type_info3(right_input_tuple_def, key_element_count, right_key_element_ids, PERSISTENT_EXT_SUB_TYPE), has_reference_to_extended_type * 2), .job_counter = 1};
@@ -2099,11 +2079,7 @@ operator_desc* insert_sort_merge_semi_join_operator_descriptor(query_plan_desc* 
 	d->params.sort_merge_semi_join = (sort_merge_semi_join_operator_params){left_input_operator_desc->index, deep_clone_positional_accessors(left_key_element_ids, key_element_count), right_input_operator_desc->index, deep_clone_positional_accessors(right_key_element_ids, key_element_count), deep_clone_compare_directions(key_compare_direction, key_element_count), key_element_count, stype, min_block_size, join_expr};
 	d->output_tuple_def = left_input_tuple_def;
 	d->resource_counter = result;
-	if(has_expr_eval_context)
-	{
-		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-		*(d->expr_eval_context) = ec;
-	}
+	d->expr_eval_context = ec;
 
 	left_input_operator_desc->consumers_count++;
 	right_input_operator_desc->consumers_count++;
@@ -2156,23 +2132,22 @@ operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, o
 		}
 	}
 
-	sql_expr_eval_context ec;
-	int has_expr_eval_context = 0;
+	sql_expr_eval_context* ec = NULL;
 	int has_reference_to_extended_type = 0;
 	if(join_expr != NULL)
 	{
-		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+		ec = malloc(sizeof(sql_expr_eval_context));
+		(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 		int error_code = 0;
-		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, ec, &error_code))
 		{
 			printf("type validation errored for hash_semi_join_operator_descriptor : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
 			return NULL;
 		}
-		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
-
-		has_expr_eval_context = 1;
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 	}
 
 	uint64_t left_side_buffers = has_extended_type_info3(left_input_tuple_def, key_element_count, left_key_element_ids, PERSISTENT_EXT_SUB_TYPE);
@@ -2184,11 +2159,7 @@ operator_desc* insert_hash_semi_join_operator_descriptor(query_plan_desc* qpd, o
 	d->params.hash_semi_join = (hash_semi_join_operator_params){left_input_operator_desc->index, deep_clone_positional_accessors(left_key_element_ids, key_element_count), right_input_operator_desc->index, deep_clone_positional_accessors(right_key_element_ids, key_element_count), key_element_count, stype, min_part_size, join_expr};
 	d->output_tuple_def = left_input_tuple_def;
 	d->resource_counter = result;
-	if(has_expr_eval_context)
-	{
-		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-		*(d->expr_eval_context) = ec;
-	}
+	d->expr_eval_context = ec;
 
 	left_input_operator_desc->consumers_count++;
 	right_input_operator_desc->consumers_count++;
@@ -2220,7 +2191,7 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 	}
 
 	// make a index lookup query plan descriptor
-	query_plan_desc* btree_index_lookup_qpd = get_new_query_plan_descriptor(qpd->curr_tx, NULL);
+	query_plan_desc* btree_index_lookup_qpd = get_new_query_plan_descriptor(qpd->curr_tx, NULL); // it will have no access to parent query variables
 	{
 		conditions.start_from_key_tuple = DUMMY_KEY_TUPLE;
 		conditions.start_from_key_def = left_input_tuple_def;
@@ -2285,24 +2256,23 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 	// now we have the right side tuple def
 	const tuple_def* right_input_tuple_def = btree_index_lookup_qpd->output_tuple_def;
 
-	sql_expr_eval_context ec;
-	int has_expr_eval_context = 0;
+	sql_expr_eval_context* ec = NULL;
 	int has_reference_to_extended_type = 0;
 	if(join_expr != NULL)
 	{
-		ec = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
+		ec = malloc(sizeof(sql_expr_eval_context));
+		(*ec) = get_sql_expr_eval_context_for_rhendb((tuple_def* []){(tuple_def*)left_input_tuple_def, (tuple_def*)right_input_tuple_def}, 2, qpd->curr_tx, qpd->this_sub_query_expr_eval_context);
 
 		int error_code = 0;
-		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, &ec, &error_code))
+		if(!is_valid_using_infer_sql_expr_for_rhendb(join_expr, ec, &error_code))
 		{
 			printf("type validation errored for btree_index_nested_loop_semi_join_operator_descriptor : %d\n", error_code);
-			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec.context_p);
+			delete_context_p_for_sql_expr_eval_context_for_rhendb(ec->context_p);
+			free(ec);
 			destroy_query_plan_descriptor(btree_index_lookup_qpd);
 			return NULL;
 		}
-		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec.context_p);
-
-		has_expr_eval_context = 1;
+		has_reference_to_extended_type = has_reference_to_persistent_extended_type_from_expression(ec->context_p);
 	}
 
 	operator_resource_counter result = {.buffer_counter = (2 * has_reference_to_extended_type) + 2 + 1}; // for join expr + index scan + pointer lookup
@@ -2311,11 +2281,7 @@ operator_desc* insert_btree_index_nested_loop_semi_join_operator_descriptor(quer
 	d->params.btree_index_nested_loop_semi_join = (btree_index_nested_loop_semi_join_params){left_input_operator_desc->index, btree_index_lookup_qpd, stype, join_expr};
 	d->output_tuple_def = left_input_tuple_def;
 	d->resource_counter = result;
-	if(has_expr_eval_context)
-	{
-		d->expr_eval_context = malloc(sizeof(sql_expr_eval_context));
-		*(d->expr_eval_context) = ec;
-	}
+	d->expr_eval_context = ec;
 
 	left_input_operator_desc->consumers_count++;
 
